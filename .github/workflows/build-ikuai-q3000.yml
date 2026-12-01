@@ -1,0 +1,59 @@
+name: Build iKuai IK-Q3000 images
+
+on:
+  push:
+    branches:
+      - ikuai-q3000-build
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential clang flex gawk gettext libelf-dev \
+            libncurses-dev libssl-dev llvm python3-setuptools rsync swig \
+            time unzip zlib1g-dev zstd
+
+      - name: Build the Q3000 profile
+        run: |
+          cat > .config <<'EOF'
+          CONFIG_DEVEL=y
+          CONFIG_BPF_TOOLCHAIN_HOST=y
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_mediatek_filogic_DEVICE_ikuai_q3000=y
+          CONFIG_TARGET_ROOTFS_INITRAMFS=y
+          CONFIG_TARGET_ROOTFS_SQUASHFS=y
+          EOF
+          make defconfig
+          grep -Fx 'CONFIG_TARGET_mediatek_filogic_DEVICE_ikuai_q3000=y' .config
+          make -j"$(nproc)" BUILD_LOG=1
+
+      - name: Upload build logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-build-logs
+          path: logs/
+
+      - name: Upload Q3000 images and build metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-images
+          path: |
+            bin/targets/mediatek/filogic/*ikuai_q3000*
+            bin/targets/mediatek/filogic/*.buildinfo
+            bin/targets/mediatek/filogic/profiles.json
+            bin/targets/mediatek/filogic/sha256sums
+          if-no-files-found: error
