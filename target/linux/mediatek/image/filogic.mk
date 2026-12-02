@@ -2338,6 +2338,27 @@ define Device/iptime_ax3000se
 endef
 TARGET_DEVICES += iptime_ax3000se
 
+define Device/ikuai_q3000
+  DEVICE_VENDOR := iKuai
+  DEVICE_MODEL := IK-Q3000
+  DEVICE_DTS := mt7981b-ikuai-q3000
+  DEVICE_DTS_DIR := ../dts
+  DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware
+  UBINIZE_OPTS := -E 5
+  BLOCKSIZE := 128k
+  PAGESIZE := 2048
+  NAND_SIZE := 128m
+  IMAGE_SIZE := 65536k
+  KERNEL_IN_UBI := 1
+  FILESYSTEMS := squashfs
+  IMAGES += factory.bin
+  IMAGE/factory.bin := append-ubi
+  # Leave room for UBI headers and a writable UBIFS overlay.
+  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata | \
+	check-size $$$$(UBI_NAND_SIZE_LIMIT) - 5m
+endef
+TARGET_DEVICES += ikuai_q3000
+
 define Device/iptime_ax3000sm
   DEVICE_VENDOR := ipTIME
   DEVICE_MODEL := AX3000SM
