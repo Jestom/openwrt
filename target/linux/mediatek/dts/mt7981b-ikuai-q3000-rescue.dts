@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+/dts-v1/;
+
+#include "mt7981b-ikuai-q3000.dtsi"
+
+/ {
+	model = "iKuai IK-Q3000 (recovery)";
+	compatible = "ikuai,q3000-rescue", "mediatek,mt7981";
+};
+
+&uboot_env {
+	/delete-property/ read-only;
+};
+
+&partitions {
+	partition@580000 {
+		/* Leave the installation target detached for ubiformat. */
+		label = "ubi-install";
+		reg = <0x580000 0x7280000>;
+	};
+};
