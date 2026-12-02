@@ -15,19 +15,8 @@
 
 &partitions {
 	partition@580000 {
-		label = "ubi";
-		reg = <0x580000 0x4000000>;
-	};
-
-	partition@4580000 {
-		label = "panic_oops";
-		reg = <0x4580000 0x40000>;
-		read-only;
-	};
-
-	partition@45c0000 {
-		label = "ikuai_cfg";
-		reg = <0x45c0000 0x1000000>;
-		read-only;
+		/* Leave the installation target detached for ubiformat. */
+		label = "ubi-install";
+		reg = <0x580000 0x7280000>;
 	};
 };

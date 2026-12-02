@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: 8da3348e5ce0486f28152746c46fa518569e5122
           persist-credentials: false
 
       - name: Install build dependencies
