@@ -66,7 +66,8 @@ mediatek_setup_interfaces()
 	cudy,wr3000-v1|\
 	globitel,bt-r320|\
 	huasifei,wh3000r-nand|\
-	ikuai,q3000|\
+	ikuai,q3000-expanded|\
+	ikuai,q3000-rescue|\
 	jcg,q30-pro|\
 	keenetic,kn-3711|\
 	keenetic,kn-3811|\

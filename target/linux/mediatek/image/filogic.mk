@@ -2338,24 +2338,46 @@ define Device/iptime_ax3000se
 endef
 TARGET_DEVICES += iptime_ax3000se
 
+define Build/ikuai-q3000-pad-ubi
+	@size="$$(stat -c%s "$@")"; \
+	target="$$(($(call exp_units,$(if $(1),$(1),$(IMAGE_SIZE)))))"; \
+	[ "$$size" -le "$$target" ] && \
+		head -c "$$((target - size))" /dev/zero | tr '\000' '\377' >> "$@"; \
+	[ "$$(stat -c%s "$@")" -eq "$$target" ] || { rm -f "$@"; exit 1; }
+endef
+
 define Device/ikuai_q3000
   DEVICE_VENDOR := iKuai
   DEVICE_MODEL := IK-Q3000
-  DEVICE_DTS := mt7981b-ikuai-q3000
+  DEVICE_DTS := mt7981b-ikuai-q3000 mt7981b-ikuai-q3000-rescue
   DEVICE_DTS_DIR := ../dts
   DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware
+  SUPPORTED_DEVICES := ikuai,q3000-expanded
   UBINIZE_OPTS := -E 5
   BLOCKSIZE := 128k
   PAGESIZE := 2048
   NAND_SIZE := 128m
-  IMAGE_SIZE := 65536k
+  IMAGE_SIZE := 117248k
   KERNEL_IN_UBI := 1
   FILESYSTEMS := squashfs
   IMAGES += factory.bin
-  IMAGE/factory.bin := append-ubi
+  # The stock web recovery erases only as many blocks as the uploaded image.
+  IMAGE/factory.bin := append-ubi | ikuai-q3000-pad-ubi
   # Leave room for UBI headers and a writable UBIFS overlay.
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata | \
 	check-size $$$$(UBI_NAND_SIZE_LIMIT) - 5m
+  KERNEL_INITRAMFS = kernel-bin | lzma | \
+	fit lzma $$(KDIR)/image-mt7981b-ikuai-q3000-rescue.dtb with-initrd
+ifeq ($(IB),)
+ifneq ($(CONFIG_TARGET_ROOTFS_INITRAMFS),)
+  # Size each upload for the UBI partition currently used by stock U-Boot.
+  ARTIFACTS := initramfs-recovery-64m.ubi initramfs-recovery-114.5m.ubi
+  ARTIFACT/initramfs-recovery-64m.ubi := copy-file $$(BIN_DIR)/$$(KERNEL_INITRAMFS_IMAGE) | \
+	ubinize-kernel | ikuai-q3000-pad-ubi 65536k
+  ARTIFACT/initramfs-recovery-114.5m.ubi := copy-file $$(BIN_DIR)/$$(KERNEL_INITRAMFS_IMAGE) | \
+	ubinize-kernel | ikuai-q3000-pad-ubi
+endif
+endif
 endef
 TARGET_DEVICES += ikuai_q3000
 
