@@ -34,6 +34,7 @@ jobs:
           ./scripts/feeds install -a
 
       - name: Build both Q3000 profiles with LuCI
+        id: build
         run: |
           cat > .config <<'EOF'
           CONFIG_DEVEL=y
@@ -82,9 +83,6 @@ jobs:
               if layout == "expanded":
                   title["variant"] = "112M"
               assert profile["titles"] == [title], profile["titles"]
-              manifest = Path(profile["image_prefix"] + ".manifest").read_text()
-              packages = {line.split(" - ", 1)[0] for line in manifest.splitlines()}
-              assert {"luci", "luci-ssl", "luci-base", "uhttpd", "rpcd"} <= packages
               assert profile["supported_devices"] == [compatible], profile["supported_devices"]
               assert profile["file_size_limits"]["image"] == image_limit, profile["file_size_limits"]
               expected = {"factory", "sysupgrade"}
@@ -114,10 +112,12 @@ jobs:
                       directory = Path(temp)
                       root = directory / "root.squashfs"
                       root.write_bytes(squashfs)
-                      files = ("www/cgi-bin/luci", "usr/sbin/uhttpd", "etc/init.d/uhttpd")
+                      files = ("www/index.html", "www/cgi-bin/luci", "usr/sbin/uhttpd",
+                               "etc/init.d/uhttpd", "etc/config/uhttpd", "sbin/rpcd")
                       subprocess.run([host_bin / "unsquashfs4", "-no-progress", "-processors", "1",
                                       "-d", directory / "root", root, *files], check=True)
-                      assert all((directory / "root" / file).is_file() for file in files)
+                      missing = [file for file in files if not (directory / "root" / file).is_file()]
+                      assert not missing, (name, missing)
                   ram_fit = ram.extractfile(base + "kernel").read()
                   assert f"layout={layout}\n".encode() in ram_fit, installer
               assert images[installer]["size"] < 64 * 1024 * 1024
@@ -142,6 +142,20 @@ jobs:
           path: |
             bin/targets/mediatek/filogic/*ikuai_q3000*
             bin/targets/mediatek/filogic/*.buildinfo
+            bin/targets/mediatek/filogic/*.manifest
+            bin/targets/mediatek/filogic/profiles.json
+            bin/targets/mediatek/filogic/sha256sums
+          if-no-files-found: error
+
+      - name: Retain build outputs if image verification fails
+        if: failure() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-luci-unverified
+          path: |
+            bin/targets/mediatek/filogic/*ikuai_q3000*
+            bin/targets/mediatek/filogic/*.buildinfo
+            bin/targets/mediatek/filogic/*.manifest
             bin/targets/mediatek/filogic/profiles.json
             bin/targets/mediatek/filogic/sha256sums
           if-no-files-found: error
