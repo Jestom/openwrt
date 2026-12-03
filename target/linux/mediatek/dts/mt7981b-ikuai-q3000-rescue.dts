@@ -19,4 +19,17 @@
 		label = "ubi-install";
 		reg = <0x580000 0x7280000>;
 	};
+
+	/* The stock bootloader stages the same volumes in its current UBI range. */
+	partition-source-stock@580000 {
+		label = "ubi-source-stock";
+		reg = <0x580000 0x4000000>;
+		read-only;
+	};
+
+	partition-source-expanded@580000 {
+		label = "ubi-source-expanded";
+		reg = <0x580000 0x7280000>;
+		read-only;
+	};
 };

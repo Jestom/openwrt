@@ -2277,12 +2277,18 @@ define Device/huasifei_wh3000r-nand
 endef
 TARGET_DEVICES += huasifei_wh3000r-nand
 
-define Build/ikuai-q3000-pad-ubi
-	@size="$$(stat -c%s "$@")"; \
-	target="$$(($(call exp_units,$(if $(1),$(1),$(IMAGE_SIZE)))))"; \
-	[ "$$size" -le "$$target" ] && \
-		head -c "$$((target - size))" /dev/zero | tr '\000' '\377' >> "$@"; \
-	[ "$$(stat -c%s "$@")" -eq "$$target" ] || { rm -f "$@"; exit 1; }
+define Build/ikuai-q3000-factory
+	grep -qx CONFIG_BLK_DEV_INITRD=y "$(LINUX_DIR)/.config"
+	PATH="$(LINUX_DIR)/scripts/dtc:$$PATH" \
+	$(STAGING_DIR_HOST)/bin/python3 $(CURDIR)/ikuai-q3000-factory.py \
+		--kernel "$(IMAGE_KERNEL)" --rootfs "$(IMAGE_ROOTFS)" \
+		--dtb "$(KDIR)/image-mt7981b-ikuai-q3000-rescue.dtb" \
+		--init "$(CURDIR)/ikuai-q3000-install.sh" \
+		--gen-init-cpio "$(LINUX_DIR)/usr/gen_init_cpio" \
+		--mkits "$(TOPDIR)/scripts/mkits.sh" --epoch "$(SOURCE_DATE_EPOCH)" \
+		--loadaddr "$(KERNEL_LOADADDR)" --version "$(LINUX_VERSION)" --output "$@.itb"
+	$(call Build/sysupgrade-tar,kernel=$@.itb)
+	rm -f "$@.itb"
 endef
 
 define Device/ikuai_q3000
@@ -2300,22 +2306,12 @@ define Device/ikuai_q3000
   IMAGE_SIZE := 117248k
   KERNEL_IN_UBI := 1
   FILESYSTEMS := squashfs
-  IMAGES += factory.ubi
-  IMAGE/factory.ubi := append-ubi | check-size $$$$(IMAGE_SIZE)
-  # Leave room for UBI headers and a writable UBIFS overlay.
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata | \
 	check-size $$$$(UBI_NAND_SIZE_LIMIT) - 5m
-  KERNEL_INITRAMFS = kernel-bin | lzma | \
-	fit lzma $$(KDIR)/image-mt7981b-ikuai-q3000-rescue.dtb with-initrd
+  KERNEL_INITRAMFS :=
 ifeq ($(IB),)
-ifneq ($(CONFIG_TARGET_ROOTFS_INITRAMFS),)
-  # Size each upload for the UBI partition currently used by stock U-Boot.
-  ARTIFACTS := initramfs-recovery-stock.ubi initramfs-recovery-expanded.ubi
-  ARTIFACT/initramfs-recovery-stock.ubi := copy-file $$(BIN_DIR)/$$(KERNEL_INITRAMFS_IMAGE) | \
-	ubinize-kernel | ikuai-q3000-pad-ubi 65536k
-  ARTIFACT/initramfs-recovery-expanded.ubi := copy-file $$(BIN_DIR)/$$(KERNEL_INITRAMFS_IMAGE) | \
-	ubinize-kernel | ikuai-q3000-pad-ubi
-endif
+  IMAGES += factory.bin
+  IMAGE/factory.bin := ikuai-q3000-factory | check-size 65536k
 endif
 endef
 TARGET_DEVICES += ikuai_q3000
