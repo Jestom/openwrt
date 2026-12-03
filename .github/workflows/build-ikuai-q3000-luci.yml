@@ -44,7 +44,7 @@ jobs:
           CONFIG_TARGET_MULTI_PROFILE=y
           CONFIG_TARGET_PER_DEVICE_ROOTFS=y
           CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000=y
-          CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-expanded=y
+          CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-112m=y
           CONFIG_TARGET_ROOTFS_SQUASHFS=y
           CONFIG_JSON_OVERVIEW_IMAGE_INFO=y
           CONFIG_PACKAGE_luci=y
@@ -53,7 +53,7 @@ jobs:
           make defconfig
           grep -Fx 'CONFIG_PACKAGE_luci-ssl=y' .config
           grep -Fx 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000=y' .config
-          grep -Fx 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-expanded=y' .config
+          grep -Fx 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-112m=y' .config
           make -j"$(nproc)" BUILD_LOG=1
 
       - name: Verify the Q3000 release images
@@ -73,11 +73,11 @@ jobs:
           fwtool = host_bin / "fwtool"
           fit_magic = bytes.fromhex("d00dfeed")
           layouts = (
-              ("ikuai_q3000", "ikuai,q3000", "ikuai_q3000", "recovery", 64 * 1024 * 1024, "stock"),
-              ("ikuai_q3000-expanded", "ikuai,q3000-112m", "ikuai_q3000-112m", "factory", 112 * 1024 * 1024, "expanded"),
+              ("ikuai_q3000", "ikuai,q3000", "recovery", 64 * 1024 * 1024, "stock"),
+              ("ikuai_q3000-112m", "ikuai,q3000-112m", "factory", 112 * 1024 * 1024, "expanded"),
           )
           seen = set()
-          for name, compatible, tar_board, installer, image_limit, layout in layouts:
+          for name, compatible, installer, image_limit, layout in layouts:
               profile = profiles[name]
               title = {"vendor": "iKuai", "model": "IK-Q3000"}
               if layout == "expanded":
@@ -102,7 +102,7 @@ jobs:
               metadata = json.loads(subprocess.check_output([fwtool, "-i", "-", upgrade_path]))
               assert metadata["supported_devices"] == [compatible], metadata
               with tarfile.open(upgrade_path) as upgrade, tarfile.open(images[installer]["name"]) as ram:
-                  base = f"sysupgrade-{tar_board}/"
+                  base = f"sysupgrade-{name}/"
                   for archive in (upgrade, ram):
                       assert all(archive.getmember(base + entry).size for entry in ("CONTROL", "kernel", "root"))
                       assert archive.extractfile(base + "kernel").read(4) == fit_magic
