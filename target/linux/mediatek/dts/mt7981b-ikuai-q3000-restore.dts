@@ -26,6 +26,13 @@
 
 	partition-source-expanded@580000 {
 		label = "ubi-source-expanded";
+		reg = <0x580000 0x7000000>;
+		read-only;
+	};
+
+	/* Recover installations of the earlier expanded test images. */
+	partition-source-legacy@580000 {
+		label = "ubi-source-legacy";
 		reg = <0x580000 0x7280000>;
 		read-only;
 	};

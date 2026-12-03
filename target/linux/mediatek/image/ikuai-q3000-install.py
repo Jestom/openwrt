@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Create the stock-layout recovery FIT for the iKuai recovery uploader."""
+"""Create the installation FIT for the iKuai recovery uploader."""
 
 import argparse
 import hashlib
@@ -19,7 +19,7 @@ TOOLS = (
 )
 APPLETS = (
     "awk", "cat", "cmp", "dd", "grep", "head", "ls", "mknod", "mount",
-    "reboot", "rm", "sed", "sh", "sha256sum", "sleep", "sync",
+    "reboot", "rm", "sed", "sh", "sha256sum", "sleep", "sort", "sync",
     "tail", "tr", "wc",
 )
 
@@ -96,7 +96,7 @@ def build(args):
     leb = 126976
     ubi_blocks = 2 + sum((size + leb - 1) // leb for size in (len(production), root_size))
 
-    with tempfile.TemporaryDirectory(prefix="q3000-recovery-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="q3000-install-") as temporary:
         work = Path(temporary)
         payload = work / "kernel.lzma"
         payload.write_bytes(kernel)
@@ -116,6 +116,7 @@ def build(args):
         if carrier_kernel != kernel:
             raise ValueError("installer kernel differs from the production kernel")
         fields = {
+            "layout": args.layout,
             "source_offset": carrier_offset + 1,
             "shared_kernel_size": len(kernel),
             "kernel_size": len(production),
@@ -144,4 +145,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for argument in ("kernel", "rootfs", "dtb", "init", "gen-init-cpio", "mkits", "epoch", "loadaddr", "version", "output"):
         parser.add_argument(f"--{argument}", required=True)
+    parser.add_argument("--layout", choices=("stock", "expanded"), required=True)
     build(parser.parse_args())

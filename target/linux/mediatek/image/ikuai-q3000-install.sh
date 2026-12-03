@@ -1,47 +1,84 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-prepare_environment() {
-	local work=$1 snapshot=$2 expanded_parts=$3
-	local preview=$work/env.preview config=$work/preview.config parts
-
-	dd if="$snapshot" of="$preview" bs=131072 count=1 2>/dev/null || return 1
-	printf '%s 0x0 0x20000\n' "$preview" > "$config" || return 1
-	if [ "$(tr -d '\377' < "$snapshot" | wc -c)" -eq 0 ]; then
-		source_name=ubi-source-stock
-		source_size=67108864
-		return 0
-	fi
-
-	fw_printenv -c "$config" > "$work/env.before" 2> "$work/env.errors" &&
-		[ ! -s "$work/env.errors" ] || return 1
-	parts=$(sed -n '/^mtdparts=/p' "$work/env.before")
-	case "$parts" in
-		'')
-			source_name=ubi-source-stock
-			source_size=67108864
-			;;
-		"mtdparts=$expanded_parts")
-			source_name=ubi-source-expanded
-			source_size=120061952
-			fw_setenv -c "$config" mtdparts &&
-				fw_printenv -c "$config" > "$work/env.after" 2> "$work/env.errors" &&
-				[ ! -s "$work/env.errors" ] || return 1
-			sed '/^mtdparts=/d' "$work/env.before" > "$work/env.expected" || return 1
-			cmp -s "$work/env.expected" "$work/env.after" || return 1
-			restore_default=1
-			;;
-		*) return 1 ;;
-	esac
+read_environment() {
+	local config=$1 output=$2
+	fw_printenv -c "$config" > "$output" 2> "$output.errors" &&
+		[ ! -s "$output.errors" ]
 }
 
-restore_q3000() (
+prepare_environment() {
+	local preview=$work/env.preview config=$work/preview.config parts
+
+	dd if="$work/env.snapshot" of="$preview" bs=131072 count=1 2>/dev/null || return 1
+	printf '%s 0x0 0x20000\n' "$preview" > "$config" || return 1
+
+	if [ "$(tr -d '\377' < "$work/env.snapshot" | wc -c)" -eq 0 ]; then
+		source_name=ubi-source-stock
+		source_size=67108864
+		[ "$layout" = expanded ] || return 0
+		# Populate the stock U-Boot defaults instead of fw_setenv's defaults.
+		fw_printenv -c "$config" > "$work/env.fallback" 2>/dev/null || return 1
+		awk -F= '/^[A-Za-z0-9_]+=/ { print $1 }' "$work/env.fallback" > "$env_batch" || return 1
+		cat > "$work/env.before" <<-'EOF' || return 1
+			bootdelay=2
+			baudrate=115200
+			ipaddr=192.168.1.1
+			serverip=192.168.1.2
+			netmask=255.255.255.0
+			loadaddr=0x46000000
+			arch=arm
+			cpu=armv8
+			board=mt7981
+			board_name=mt7981
+			vendor=mediatek
+			soc=mediatek
+			env_fdt_path=/config/environment
+		EOF
+		sed 's/=/ /' "$work/env.before" >> "$env_batch" || return 1
+	else
+		read_environment "$config" "$work/env.before" || return 1
+		parts=$(sed -n '/^mtdparts=/p' "$work/env.before")
+		case "$parts" in
+			'')
+				source_name=ubi-source-stock
+				source_size=67108864
+				;;
+			"mtdparts=$expanded_parts")
+				source_name=ubi-source-expanded
+				source_size=117440512
+				;;
+			"mtdparts=$legacy_parts")
+				source_name=ubi-source-legacy
+				source_size=120061952
+				;;
+			*) return 1 ;;
+		esac
+		[ "$parts" != "$expected_parts" ] || return 0
+	fi
+
+	if [ "$layout" = expanded ]; then
+		printf 'mtdparts %s\n' "$expanded_parts" >> "$env_batch" || return 1
+	else
+		printf 'mtdparts\n' > "$env_batch" || return 1
+	fi
+	fw_setenv -c "$config" -s "$env_batch" &&
+		read_environment "$config" "$work/env.after" &&
+		[ "$(sed -n '/^mtdparts=/p' "$work/env.after")" = "$expected_parts" ] || return 1
+	sed '/^mtdparts=/d' "$work/env.before" | sort > "$work/env.expected" || return 1
+	sed '/^mtdparts=/d' "$work/env.after" | sort > "$work/env.observed" || return 1
+	cmp -s "$work/env.expected" "$work/env.observed"
+}
+
+install_q3000() (
 	work=/tmp/install
 	image=$work/factory.ubi
 	attached=
-	restore_default=0
-	expanded_parts='nmbm0:1024k(bl2),512k(u-boot-env),2048k(factory),2048k(fip),117248k(ubi)'
+	parts_prefix='nmbm0:1024k(bl2),512k(u-boot-env),2048k(factory),2048k(fip),'
+	expanded_parts="${parts_prefix}114688k(ubi)"
+	legacy_parts="${parts_prefix}117248k(ubi)"
 	config=$work/fw_env.config
+	env_batch=$work/env.batch
 	protected=$work/protected.sha256
 
 	step() {
@@ -81,10 +118,24 @@ restore_q3000() (
 	}
 
 	step 'Checking device and image'
-	[ "$(tr '\000' '\n' < /sys/firmware/devicetree/base/compatible | head -n 1)" = ikuai,q3000-restore ] &&
-		awk '$2 == "/" && ($3 == "rootfs" || $3 == "tmpfs" || $3 == "ramfs") { ram = 1 } END { exit !ram }' /proc/mounts || fail 'This image requires the Q3000 recovery system'
+	. /q3000-image-sizes || fail 'Cannot read image manifest'
+	case "$layout" in
+		stock)
+			compatible=ikuai,q3000-restore
+			target_size=67108864
+			expected_parts=
+			;;
+		expanded)
+			compatible=ikuai,q3000-rescue
+			target_size=117440512
+			expected_parts="mtdparts=$expanded_parts"
+			;;
+		*) fail 'Unsupported installation layout' ;;
+	esac
+	[ "$(tr '\000' '\n' < /sys/firmware/devicetree/base/compatible | head -n 1)" = "$compatible" ] &&
+		awk '$2 == "/" && ($3 == "rootfs" || $3 == "tmpfs" || $3 == "ramfs") { ram = 1 } END { exit !ram }' /proc/mounts || fail 'This image requires the Q3000 RAM installer'
 	verify_partition 1 Config 1048576 524288 || fail 'Unexpected U-Boot environment partition'
-	verify_partition 4 ubi-install 5767168 67108864 || fail 'Unexpected stock UBI partition'
+	verify_partition 4 ubi-install 5767168 "$target_size" || fail 'Unexpected installation partition'
 	[ "$(cat /sys/class/mtd/mtd4/erasesize)" -eq 131072 ] &&
 		[ "$(cat /sys/class/mtd/mtd4/writesize)" -eq 2048 ] &&
 		[ "$(cat /sys/class/mtd/mtd4/bad_blocks)" -eq 0 ] &&
@@ -98,7 +149,7 @@ restore_q3000() (
 	[ "$(wc -c < "$work/env.snapshot")" -eq 524288 ] || fail 'Incomplete U-Boot environment read'
 	env_hash=$(sha256sum "$work/env.snapshot") || fail 'Cannot checksum U-Boot environment'
 	env_hash=${env_hash%% *}
-	prepare_environment "$work" "$work/env.snapshot" "$expanded_parts" || fail 'Unsupported or invalid U-Boot environment'
+	prepare_environment || fail 'Unsupported or invalid U-Boot environment'
 	{
 		cat "$work/env.preview"
 		dd if="$work/env.snapshot" bs=131072 skip=1 2>/dev/null
@@ -111,7 +162,6 @@ restore_q3000() (
 		[ "$(cat "/sys/class/mtd/mtd$source_device/offset")" -eq 5767168 ] &&
 		[ "$(cat "/sys/class/mtd/mtd$source_device/size")" -eq "$source_size" ] &&
 		[ "$(cat "/sys/class/mtd/mtd$source_device/flags")" = 0x0 ] || fail 'Unexpected read-only source partition'
-	. /q3000-image-sizes || fail 'Cannot read image size manifest'
 	ubiattach -m "$source_device" -d 0 -O 2048 || fail 'Cannot attach the staged UBI'
 	attached=$source_device
 	[ "$(cat /sys/class/ubi/ubi0/mtd_num)" -eq "$source_device" ] &&
@@ -153,8 +203,8 @@ restore_q3000() (
 	# emitted by the host build's patched ubinize.
 	[ "$(wc -c < "$image")" -eq "$ubi_image_size" ] || fail 'Unexpected production UBI size'
 
-	step 'Writing the stock UBI partition'
-	printf '%s  %s\n' "$env_hash" /dev/mtd1ro | sha256sum -c - || fail 'The environment changed during recovery'
+	step 'Writing the installation partition'
+	printf '%s  %s\n' "$env_hash" /dev/mtd1ro | sha256sum -c - || fail 'The environment changed during installation'
 	ubiformat /dev/mtd4 -y -q -s 2048 -O 2048 -Q "$ubi_sequence" -f "$image" || fail 'ubiformat failed'
 
 	step 'Verifying installed firmware volumes'
@@ -162,7 +212,7 @@ restore_q3000() (
 	attached=4
 	[ "$(cat /sys/class/ubi/ubi0/mtd_num)" -eq 4 ] &&
 		[ "$(cat /sys/class/ubi/ubi0/ro_mode)" -eq 0 ] &&
-		[ "$(cat /sys/class/ubi/ubi0/total_eraseblocks)" -eq 512 ] &&
+		[ "$(cat /sys/class/ubi/ubi0/total_eraseblocks)" -eq "$((target_size / 131072))" ] &&
 		[ "$(cat /sys/class/ubi/ubi0/bad_peb_count)" -eq 0 ] &&
 		[ "$(cat /sys/class/mtd/mtd4/ecc_failures)" -eq 0 ] || fail 'Unexpected UBI geometry or health'
 	verify_volume kernel "$kernel_size" "$kernel_sha256" || fail 'Kernel readback mismatch'
@@ -173,8 +223,8 @@ restore_q3000() (
 
 	step 'Setting the U-Boot partition boundary'
 	printf '%s  %s\n' "$env_hash" /dev/mtd1ro | sha256sum -c - || fail 'The environment changed during installation'
-	if [ "$restore_default" = 1 ]; then
-		fw_setenv -c "$config" mtdparts || fail 'Cannot restore the stock partition boundary'
+	if [ -f "$env_batch" ]; then
+		fw_setenv -c "$config" -s "$env_batch" || fail 'Cannot save the U-Boot partition boundary'
 	fi
 	cmp -s "$work/env.expected.bin" /dev/mtd1ro || fail 'U-Boot environment readback mismatch'
 	sync || fail 'Could not flush installation writes'
@@ -202,8 +252,8 @@ setup() {
 
 export PATH=/bin:/usr/sbin
 export LC_ALL=C
-if setup && restore_q3000; then
+if setup && install_q3000; then
 	reboot -f
 fi
-printf '%s\n' 'Q3000 recovery stopped. Use the stock U-Boot recovery page to retry.'
+printf '%s\n' 'Q3000 installation stopped. Use the stock U-Boot recovery page to retry.'
 while :; do sleep 3600; done
