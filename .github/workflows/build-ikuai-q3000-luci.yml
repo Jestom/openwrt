@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bison build-essential clang flex gawk gettext libelf-dev \
+            bison build-essential clang device-tree-compiler flex gawk gettext libelf-dev \
             libncurses-dev libssl-dev llvm python3-setuptools rsync swig \
             time unzip zlib1g-dev zstd
 
@@ -112,6 +112,26 @@ jobs:
                       directory = Path(temp)
                       root = directory / "root.squashfs"
                       root.write_bytes(squashfs)
+
+                      fit = directory / "kernel.itb"
+                      fit.write_bytes(upgrade.extractfile(base + "kernel").read())
+                      config = subprocess.check_output(
+                          ["fdtget", fit, "/configurations", "default"], text=True
+                      ).strip()
+                      node = subprocess.check_output(
+                          ["fdtget", fit, f"/configurations/{config}", "fdt"], text=True
+                      ).strip()
+                      data = subprocess.check_output(
+                          ["fdtget", "-t", "bx", fit, f"/images/{node}", "data"], text=True
+                      )
+                      dtb = directory / "board.dtb"
+                      dtb.write_bytes(bytes(int(value, 16) for value in data.split()))
+                      model = subprocess.check_output(["fdtget", dtb, "/", "model"], text=True).strip()
+                      expected_model = f"{title['vendor']} {title['model']}"
+                      if "variant" in title:
+                          expected_model += f" ({title['variant']})"
+                      assert model == expected_model, (name, model, expected_model)
+
                       files = ("www/index.html", "www/cgi-bin/luci", "usr/sbin/uhttpd",
                                "etc/init.d/uhttpd", "etc/config/uhttpd", "sbin/rpcd")
                       subprocess.run([host_bin / "unsquashfs4", "-no-progress", "-processors", "1",
