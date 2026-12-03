@@ -2277,26 +2277,62 @@ define Device/huasifei_wh3000r-nand
 endef
 TARGET_DEVICES += huasifei_wh3000r-nand
 
-define Device/ikuai_q3000
+define Build/ikuai-q3000-install
+	grep -qx CONFIG_BLK_DEV_INITRD=y "$(LINUX_DIR)/.config"
+	PATH="$(LINUX_DIR)/scripts/dtc:$$PATH" \
+	$(STAGING_DIR_HOST)/bin/python3 $(CURDIR)/ikuai-q3000-install.py \
+		--kernel "$(IMAGE_KERNEL)" --rootfs "$(IMAGE_ROOTFS)" \
+		--dtb "$(KDIR)/image-$(word 2,$(DEVICE_DTS)).dtb" \
+		--init "$(CURDIR)/ikuai-q3000-install.sh" --layout "$(1)" \
+		--gen-init-cpio "$(LINUX_DIR)/usr/gen_init_cpio" \
+		--mkits "$(TOPDIR)/scripts/mkits.sh" --epoch "$(SOURCE_DATE_EPOCH)" \
+		--loadaddr "$(KERNEL_LOADADDR)" --version "$(LINUX_VERSION)" --output "$@.itb"
+	$(call Build/sysupgrade-tar,kernel=$@.itb)
+	rm -f "$@.itb"
+endef
+
+define Device/ikuai_q3000-common
   DEVICE_VENDOR := iKuai
   DEVICE_MODEL := IK-Q3000
-  DEVICE_DTS := mt7981b-ikuai-q3000
   DEVICE_DTS_DIR := ../dts
   DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware
   UBINIZE_OPTS := -E 5
   BLOCKSIZE := 128k
   PAGESIZE := 2048
   NAND_SIZE := 128m
-  IMAGE_SIZE := 65536k
   KERNEL_IN_UBI := 1
   FILESYSTEMS := squashfs
-  IMAGES += factory.bin
-  IMAGE/factory.bin := append-ubi | check-size $$$$(IMAGE_SIZE)
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata | \
 	check-size $$$$(UBI_NAND_SIZE_LIMIT) - 5m
   KERNEL_INITRAMFS :=
 endef
+
+define Device/ikuai_q3000
+  $(Device/ikuai_q3000-common)
+  DEVICE_DTS := mt7981b-ikuai-q3000 mt7981b-ikuai-q3000-restore
+  IMAGE_SIZE := 65536k
+  IMAGES += factory.bin
+  IMAGE/factory.bin := append-ubi | check-size $$$$(IMAGE_SIZE)
+ifeq ($(IB),)
+  IMAGES += recovery.bin
+  IMAGE/recovery.bin := ikuai-q3000-install stock | check-size $$$$(IMAGE_SIZE)
+endif
+endef
 TARGET_DEVICES += ikuai_q3000
+
+define Device/ikuai_q3000-expanded
+  $(Device/ikuai_q3000-common)
+  DEVICE_VARIANT := (expanded layout)
+  DEVICE_DTS := mt7981b-ikuai-q3000-expanded mt7981b-ikuai-q3000-rescue
+  BOARD_NAME := ikuai_q3000-112m
+  SUPPORTED_DEVICES := ikuai,q3000-112m
+  IMAGE_SIZE := 114688k
+ifeq ($(IB),)
+  IMAGES += factory.bin
+  IMAGE/factory.bin := ikuai-q3000-install expanded | check-size 65536k
+endif
+endef
+TARGET_DEVICES += ikuai_q3000-expanded
 
 define Device/imou_hx21
   DEVICE_VENDOR := Imou
