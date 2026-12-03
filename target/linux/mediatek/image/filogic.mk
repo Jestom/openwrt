@@ -2277,10 +2277,24 @@ define Device/huasifei_wh3000r-nand
 endef
 TARGET_DEVICES += huasifei_wh3000r-nand
 
+define Build/ikuai-q3000-recovery
+	grep -qx CONFIG_BLK_DEV_INITRD=y "$(LINUX_DIR)/.config"
+	PATH="$(LINUX_DIR)/scripts/dtc:$$PATH" \
+	$(STAGING_DIR_HOST)/bin/python3 $(CURDIR)/ikuai-q3000-recovery.py \
+		--kernel "$(IMAGE_KERNEL)" --rootfs "$(IMAGE_ROOTFS)" \
+		--dtb "$(KDIR)/image-mt7981b-ikuai-q3000-restore.dtb" \
+		--init "$(CURDIR)/ikuai-q3000-restore.sh" \
+		--gen-init-cpio "$(LINUX_DIR)/usr/gen_init_cpio" \
+		--mkits "$(TOPDIR)/scripts/mkits.sh" --epoch "$(SOURCE_DATE_EPOCH)" \
+		--loadaddr "$(KERNEL_LOADADDR)" --version "$(LINUX_VERSION)" --output "$@.itb"
+	$(call Build/sysupgrade-tar,kernel=$@.itb)
+	rm -f "$@.itb"
+endef
+
 define Device/ikuai_q3000
   DEVICE_VENDOR := iKuai
   DEVICE_MODEL := IK-Q3000
-  DEVICE_DTS := mt7981b-ikuai-q3000
+  DEVICE_DTS := mt7981b-ikuai-q3000 mt7981b-ikuai-q3000-restore
   DEVICE_DTS_DIR := ../dts
   DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware
   UBINIZE_OPTS := -E 5
@@ -2295,6 +2309,10 @@ define Device/ikuai_q3000
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata | \
 	check-size $$$$(UBI_NAND_SIZE_LIMIT) - 5m
   KERNEL_INITRAMFS :=
+ifeq ($(IB),)
+  IMAGES += recovery.bin
+  IMAGE/recovery.bin := ikuai-q3000-recovery | check-size $$$$(IMAGE_SIZE)
+endif
 endef
 TARGET_DEVICES += ikuai_q3000
 

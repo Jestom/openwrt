@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "mt7981b-ikuai-q3000.dts"
+
+/ {
+	model = "iKuai IK-Q3000 (stock layout recovery)";
+	compatible = "ikuai,q3000-restore", "mediatek,mt7981";
+};
+
+&uboot_env {
+	/delete-property/ read-only;
+};
+
+&partitions {
+	partition@580000 {
+		/* Keep the stock target detached while running from RAM. */
+		label = "ubi-install";
+	};
+
+	/* Read the volumes staged by U-Boot before rewriting the stock range. */
+	partition-source-stock@580000 {
+		label = "ubi-source-stock";
+		reg = <0x580000 0x4000000>;
+		read-only;
+	};
+
+	partition-source-expanded@580000 {
+		label = "ubi-source-expanded";
+		reg = <0x580000 0x7280000>;
+		read-only;
+	};
+};
