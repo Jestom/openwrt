@@ -1,5 +1,5 @@
 REQUIRE_IMAGE_METADATA=1
-RAMFS_COPY_BIN='fitblk fit_check_sign sha256sum'
+RAMFS_COPY_BIN='fitblk fit_check_sign'
 
 asus_initial_setup()
 {
@@ -579,7 +579,8 @@ platform_pre_upgrade() {
 	case "$board" in
 	ikuai,q3000-rescue|\
 	ikuai,q3000-restore)
-		ikuai_q3000_prepare_upgrade "$IMAGE" || exit 1
+		ikuai_q3000_prepare_upgrade "$1" || exit 1
+		RAMFS_COPY_BIN="$RAMFS_COPY_BIN cmp head sha256sum"
 		;;
 	asus,rt-ax52|\
 	asus,rt-ax57m|\
