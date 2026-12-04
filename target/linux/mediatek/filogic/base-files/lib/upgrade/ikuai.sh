@@ -1,13 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-q3000_read_environment() {
+ikuai_q3000_read_environment() {
 	local config=$1 output=$2
 	fw_printenv -c "$config" > "$output" 2> "$output.errors" &&
 		[ ! -s "$output.errors" ]
 }
 
-q3000_prepare_environment() {
+ikuai_q3000_prepare_environment() {
 	local work="$1" expected_parts="$2" expanded_parts="$3"
 	local preview=$work/env.preview config=$work/preview.config parts
 
@@ -36,7 +36,7 @@ q3000_prepare_environment() {
 		EOF
 		sed 's/=/ /' "$work/env.before" >> "$work/env.batch" || return 1
 	else
-		q3000_read_environment "$config" "$work/env.before" || return 1
+		ikuai_q3000_read_environment "$config" "$work/env.before" || return 1
 		parts=$(sed -n '/^mtdparts=/p' "$work/env.before")
 		case "$parts" in
 			''|"mtdparts=$expanded_parts") ;;
@@ -51,14 +51,14 @@ q3000_prepare_environment() {
 		printf 'mtdparts\n' > "$work/env.batch" || return 1
 	fi
 	fw_setenv -c "$config" -s "$work/env.batch" &&
-		q3000_read_environment "$config" "$work/env.after" &&
+		ikuai_q3000_read_environment "$config" "$work/env.after" &&
 		[ "$(sed -n '/^mtdparts=/p' "$work/env.after")" = "$expected_parts" ] || return 1
 	sed '/^mtdparts=/d' "$work/env.before" | sort > "$work/env.expected" || return 1
 	sed '/^mtdparts=/d' "$work/env.after" | sort > "$work/env.observed" || return 1
 	cmp -s "$work/env.expected" "$work/env.observed"
 }
 
-q3000_verify_partition() {
+ikuai_q3000_verify_partition() {
 	local partition="/sys/class/mtd/mtd$1"
 	[ "$(cat "$partition/name")" = "$2" ] &&
 	[ "$(cat "$partition/offset")" -eq "$3" ] &&
@@ -66,12 +66,12 @@ q3000_verify_partition() {
 	[ "$(cat "$partition/flags")" = 0x400 ]
 }
 
-q3000_fail() {
+ikuai_q3000_fail() {
 	echo "IK-Q3000: $*" >&2
 	return 1
 }
 
-q3000_prepare_upgrade() {
+ikuai_q3000_prepare_upgrade() {
 	local image="$1" work=/tmp/q3000-upgrade
 	local target_size target_board expected_parts= board_dir contents
 	local expanded_parts='nmbm0:1024k(bl2),512k(u-boot-env),2048k(factory),2048k(fip),114688k(ubi)'
@@ -90,25 +90,25 @@ q3000_prepare_upgrade() {
 	esac
 
 	awk '$2 == "/" && ($3 == "rootfs" || $3 == "ramfs" || $3 == "tmpfs") { ram = 1 } END { exit !ram }' /proc/mounts ||
-		{ q3000_fail "boot the recovery initramfs before switching layouts"; return 1; }
-	q3000_verify_partition 1 Config 1048576 524288 &&
-		q3000_verify_partition 4 ubi-install 5767168 "$target_size" &&
+		{ ikuai_q3000_fail "boot the recovery initramfs before switching layouts"; return 1; }
+	ikuai_q3000_verify_partition 1 Config 1048576 524288 &&
+		ikuai_q3000_verify_partition 4 ubi-install 5767168 "$target_size" &&
 		[ "$(cat /sys/class/mtd/mtd4/erasesize)" -eq 131072 ] &&
 		[ "$(cat /sys/class/mtd/mtd4/writesize)" -eq 2048 ] &&
 		[ "$(cat /sys/class/mtd/mtd4/bad_blocks)" -eq 0 ] &&
 		[ "$(cat /sys/class/mtd/mtd4/ecc_failures)" -eq 0 ] &&
 		[ "$(ls -1 /sys/class/ubi)" = version ] ||
-		{ q3000_fail "installation partition is not ready"; return 1; }
+		{ ikuai_q3000_fail "installation partition is not ready"; return 1; }
 	printf '%s  %s\n' c4c03d1b5054d14ff3d7795ffc310e8db52c5577ae5333eb53b2a3f7d550df7c /dev/mtd3ro |
-		sha256sum -c - || { q3000_fail "unsupported stock U-Boot"; return 1; }
+		sha256sum -c - || { ikuai_q3000_fail "unsupported stock U-Boot"; return 1; }
 
 	# Keep the checked inputs in /tmp, which is carried into sysupgrade's ramfs.
 	(umask 077; mkdir "$work") || return 1
 	sha256sum /dev/mtd0ro /dev/mtd1ro /dev/mtd2ro /dev/mtd3ro > "$work/protected.sha256" || return 1
 	cat /dev/mtd1ro > "$work/env.snapshot" &&
 		[ "$(wc -c < "$work/env.snapshot")" -eq 524288 ] &&
-		q3000_prepare_environment "$work" "$expected_parts" "$expanded_parts" ||
-		{ q3000_fail "unsupported or invalid U-Boot environment"; return 1; }
+		ikuai_q3000_prepare_environment "$work" "$expected_parts" "$expanded_parts" ||
+		{ ikuai_q3000_fail "unsupported or invalid U-Boot environment"; return 1; }
 
 	board_dir="sysupgrade-$target_board"
 	contents="$(tar -tf "$image")" &&
@@ -116,13 +116,13 @@ q3000_prepare_upgrade() {
 		nand_do_platform_check "$target_board" "$image" &&
 		tar -xf "$image" -C "$work" "$board_dir/kernel" "$board_dir/root" &&
 		[ -s "$work/$board_dir/kernel" ] && [ -s "$work/$board_dir/root" ] ||
-		{ q3000_fail "invalid upgrade image for this recovery layout"; return 1; }
+		{ ikuai_q3000_fail "invalid upgrade image for this recovery layout"; return 1; }
 
 	printf '%s\n' "$board_dir" > "$work/board-dir" &&
 		printf '%s\n' "$target_size" > "$work/target-size"
 }
 
-q3000_verify_volume() {
+ikuai_q3000_verify_volume() {
 	local ubi="$1" name="$2" expected="$3" volume actual
 	volume="$(nand_find_volume "$ubi" "$name")"
 	[ -n "$volume" ] || return 1
@@ -131,7 +131,7 @@ q3000_verify_volume() {
 	[ "${actual%% *}" = "${expected%% *}" ]
 }
 
-q3000_do_upgrade() {
+ikuai_q3000_do_upgrade() {
 	local image="$1" work=/tmp/q3000-upgrade
 	local target_size board_dir ubi
 	target_size="$(cat "$work/target-size")" &&
@@ -148,10 +148,10 @@ q3000_do_upgrade() {
 		[ "$(cat "/sys/class/ubi/$ubi/total_eraseblocks")" -eq "$((target_size / 131072))" ] &&
 		[ "$(cat "/sys/class/ubi/$ubi/bad_peb_count")" -eq 0 ] &&
 		[ "$(cat /sys/class/mtd/mtd4/ecc_failures)" -eq 0 ] &&
-		q3000_verify_volume "$ubi" kernel "$work/$board_dir/kernel" &&
-		q3000_verify_volume "$ubi" rootfs "$work/$board_dir/root" &&
+		ikuai_q3000_verify_volume "$ubi" kernel "$work/$board_dir/kernel" &&
+		ikuai_q3000_verify_volume "$ubi" rootfs "$work/$board_dir/root" &&
 		sha256sum -c "$work/protected.sha256" ||
-		{ q3000_fail "installed image readback mismatch"; return 1; }
+		{ ikuai_q3000_fail "installed image readback mismatch"; return 1; }
 
 	# Change the layout seen by stock U-Boot only after verifying the new system.
 	[ -f "$work/env.batch" ] || return 0
@@ -162,5 +162,5 @@ q3000_do_upgrade() {
 			dd if="$work/env.snapshot" bs=131072 skip=1 2>/dev/null
 		} > "$work/env.expected.bin" &&
 		cmp -s "$work/env.expected.bin" /dev/mtd1ro ||
-		{ q3000_fail "U-Boot environment readback mismatch"; return 1; }
+		{ ikuai_q3000_fail "U-Boot environment readback mismatch"; return 1; }
 }

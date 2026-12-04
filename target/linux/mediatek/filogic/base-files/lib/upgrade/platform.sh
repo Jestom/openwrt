@@ -161,7 +161,7 @@ platform_do_upgrade() {
 	case "$board" in
 	ikuai,q3000-rescue|\
 	ikuai,q3000-restore)
-		q3000_do_upgrade "$1" && nand_do_upgrade_success
+		ikuai_q3000_do_upgrade "$1" && nand_do_upgrade_success
 		nand_do_upgrade_failed
 		;;
 	abt,asr3000|\
@@ -579,7 +579,7 @@ platform_pre_upgrade() {
 	case "$board" in
 	ikuai,q3000-rescue|\
 	ikuai,q3000-restore)
-		q3000_prepare_upgrade "$IMAGE" || exit 1
+		ikuai_q3000_prepare_upgrade "$IMAGE" || exit 1
 		;;
 	asus,rt-ax52|\
 	asus,rt-ax57m|\
