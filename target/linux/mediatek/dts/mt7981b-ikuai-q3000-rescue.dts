@@ -3,7 +3,7 @@
 #include "mt7981b-ikuai-q3000-restore.dts"
 
 / {
-	model = "iKuai IK-Q3000 (expanded layout installer)";
+	model = "iKuai IK-Q3000 (112M layout recovery)";
 	compatible = "ikuai,q3000-rescue", "mediatek,mt7981";
 };
 
