@@ -75,9 +75,15 @@ ikuai_q3000_check_recovery() {
 	local target_size
 
 	case "$1" in
-		ikuai,q3000-restore) target_size=67108864 ;;
-		ikuai,q3000-rescue) target_size=117440512 ;;
-		*) return 1 ;;
+	ikuai,q3000-rescue)
+		target_size=117440512
+		;;
+	ikuai,q3000-restore)
+		target_size=67108864
+		;;
+	*)
+		return 1
+		;;
 	esac
 
 	awk '$2 == "/" && ($3 == "rootfs" || $3 == "ramfs" || $3 == "tmpfs") { ram = 1 } END { exit !ram }' /proc/mounts ||
@@ -102,13 +108,13 @@ ikuai_q3000_prepare_upgrade() {
 	board="$(board_name)"
 	ikuai_q3000_check_recovery "$board" || return 1
 	case "$board" in
-		ikuai,q3000-restore)
-			target_board=ikuai_q3000
-			;;
-		ikuai,q3000-rescue)
-			target_board=ikuai_q3000-112m
-			expected_parts="mtdparts=$expanded_parts"
-			;;
+	ikuai,q3000-rescue)
+		target_board=ikuai_q3000-112m
+		expected_parts="mtdparts=$expanded_parts"
+		;;
+	ikuai,q3000-restore)
+		target_board=ikuai_q3000
+		;;
 	esac
 
 	# Keep the checked inputs in /tmp, which is carried into sysupgrade's ramfs.
