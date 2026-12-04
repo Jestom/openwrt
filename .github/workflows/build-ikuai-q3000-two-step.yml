@@ -1,0 +1,121 @@
+name: Build the IK-Q3000 two-step installation images
+
+on:
+  push:
+    branches: [ikuai-q3000-two-step]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential clang device-tree-compiler flex gawk gettext \
+            libelf-dev libncurses-dev libssl-dev llvm python3-setuptools rsync \
+            swig time unzip zlib1g-dev zstd
+
+      - name: Build both Q3000 profiles
+        run: |
+          cat > .config <<'CONFIG'
+          CONFIG_DEVEL=y
+          CONFIG_BPF_TOOLCHAIN_HOST=y
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_MULTI_PROFILE=y
+          CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+          CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000=y
+          CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-112m=y
+          CONFIG_TARGET_ROOTFS_INITRAMFS=y
+          CONFIG_TARGET_ROOTFS_SQUASHFS=y
+          CONFIG_JSON_OVERVIEW_IMAGE_INFO=y
+          CONFIG
+          make defconfig
+          grep -Fx 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000=y' .config
+          grep -Fx 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-112m=y' .config
+          grep -Fx 'CONFIG_TARGET_ROOTFS_INITRAMFS=y' .config
+          make -j"$(nproc)" BUILD_LOG=1
+
+      - name: Verify the Q3000 images
+        working-directory: bin/targets/mediatek/filogic
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tarfile
+          import tempfile
+
+          profiles = json.loads(Path("profiles.json").read_text())["profiles"]
+          fwtool = Path(os.environ["GITHUB_WORKSPACE"]) / "staging_dir/host/bin/fwtool"
+
+          def compatible(fit):
+              with tempfile.TemporaryDirectory() as directory:
+                  path = Path(directory) / "kernel.itb"
+                  path.write_bytes(fit)
+                  def fdtget(*args):
+                      return subprocess.check_output(["fdtget", *args], text=True).strip()
+                  config = fdtget(path, "/configurations", "default")
+                  node = fdtget(path, f"/configurations/{config}", "fdt")
+                  data = fdtget("-t", "bx", path, f"/images/{node}", "data")
+                  dt = Path(directory) / "board.dtb"
+                  dt.write_bytes(bytes(int(value, 16) for value in data.split()))
+                  return fdtget(dt, "/", "compatible").split()[0]
+
+          layouts = (
+              ("ikuai_q3000", "ikuai,q3000", "ikuai,q3000-restore", 64),
+              ("ikuai_q3000-112m", "ikuai,q3000-112m", "ikuai,q3000-rescue", 112),
+          )
+          for name, production, recovery, expected_size in layouts:
+              profile = profiles[name]
+              assert profile["file_size_limits"]["image"] == expected_size * 1024**2, profile
+              images = {entry["type"]: Path(entry["name"]) for entry in profile["images"]}
+              expected_images = {"kernel", "recovery", "sysupgrade"}
+              if expected_size == 64:
+                  expected_images.add("factory")
+                  assert images["factory"].read_bytes().startswith(b"UBI#")
+              assert set(images) == expected_images, images
+
+              metadata = json.loads(subprocess.check_output([fwtool, "-i", "-", images["sysupgrade"]]))
+              assert set(metadata["supported_devices"]) == {production, recovery}, metadata
+
+              with tarfile.open(images["recovery"]) as install, tarfile.open(images["sysupgrade"]) as upgrade:
+                  path = f"sysupgrade-{name}/"
+                  rescue_fit = install.extractfile(path + "kernel").read()
+                  production_fit = upgrade.extractfile(path + "kernel").read()
+                  assert rescue_fit == images["kernel"].read_bytes()
+                  assert compatible(rescue_fit) == recovery
+                  assert compatible(production_fit) == production
+                  assert install.extractfile(path + "root").read() == upgrade.extractfile(path + "root").read()
+              assert images["recovery"].stat().st_size < 64 * 1024**2
+              print(name, {kind: path.stat().st_size for kind, path in images.items()})
+          PY
+          sha256sum -c --ignore-missing sha256sums
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-two-step-logs
+          path: logs/
+
+      - name: Upload Q3000 images
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-two-step-images
+          path: |
+            bin/targets/mediatek/filogic/*ikuai_q3000*
+            bin/targets/mediatek/filogic/*.buildinfo
+            bin/targets/mediatek/filogic/profiles.json
+            bin/targets/mediatek/filogic/sha256sums
+          if-no-files-found: error
