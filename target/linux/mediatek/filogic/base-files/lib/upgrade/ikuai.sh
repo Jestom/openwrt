@@ -71,21 +71,12 @@ ikuai_q3000_fail() {
 	return 1
 }
 
-ikuai_q3000_prepare_upgrade() {
-	local image="$1" work=/tmp/q3000-upgrade
-	local target_size target_board expected_parts= board_dir contents
-	local expanded_parts='nmbm0:1024k(bl2),512k(u-boot-env),2048k(factory),2048k(fip),114688k(ubi)'
+ikuai_q3000_check_recovery() {
+	local target_size
 
-	case "$(board_name)" in
-		ikuai,q3000-restore)
-			target_size=67108864
-			target_board=ikuai_q3000
-			;;
-		ikuai,q3000-rescue)
-			target_size=117440512
-			target_board=ikuai_q3000-112m
-			expected_parts="mtdparts=$expanded_parts"
-			;;
+	case "$1" in
+		ikuai,q3000-restore) target_size=67108864 ;;
+		ikuai,q3000-rescue) target_size=117440512 ;;
 		*) return 1 ;;
 	esac
 
@@ -100,7 +91,25 @@ ikuai_q3000_prepare_upgrade() {
 		[ "$(ls -1 /sys/class/ubi)" = version ] ||
 		{ ikuai_q3000_fail "installation partition is not ready"; return 1; }
 	printf '%s  %s\n' c4c03d1b5054d14ff3d7795ffc310e8db52c5577ae5333eb53b2a3f7d550df7c /dev/mtd3ro |
-		sha256sum -c - || { ikuai_q3000_fail "unsupported stock U-Boot"; return 1; }
+		sha256sum -c - >/dev/null || ikuai_q3000_fail "unsupported stock U-Boot"
+}
+
+ikuai_q3000_prepare_upgrade() {
+	local image="$1" work=/tmp/q3000-upgrade
+	local board target_board expected_parts= board_dir contents
+	local expanded_parts='nmbm0:1024k(bl2),512k(u-boot-env),2048k(factory),2048k(fip),114688k(ubi)'
+
+	board="$(board_name)"
+	ikuai_q3000_check_recovery "$board" || return 1
+	case "$board" in
+		ikuai,q3000-restore)
+			target_board=ikuai_q3000
+			;;
+		ikuai,q3000-rescue)
+			target_board=ikuai_q3000-112m
+			expected_parts="mtdparts=$expanded_parts"
+			;;
+	esac
 
 	# Keep the checked inputs in /tmp, which is carried into sysupgrade's ramfs.
 	(umask 077; mkdir "$work") || return 1
@@ -119,7 +128,7 @@ ikuai_q3000_prepare_upgrade() {
 		{ ikuai_q3000_fail "invalid upgrade image for this recovery layout"; return 1; }
 
 	printf '%s\n' "$board_dir" > "$work/board-dir" &&
-		printf '%s\n' "$target_size" > "$work/target-size"
+		cat /sys/class/mtd/mtd4/size > "$work/target-size"
 }
 
 ikuai_q3000_verify_volume() {

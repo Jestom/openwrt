@@ -429,10 +429,12 @@ platform_check_image() {
 
 	case "$board" in
 	ikuai,q3000-rescue)
+		ikuai_q3000_check_recovery "$board" || return 74
 		nand_do_platform_check ikuai,q3000-112m "$1"
 		return $?
 		;;
 	ikuai,q3000-restore)
+		ikuai_q3000_check_recovery "$board" || return 74
 		nand_do_platform_check ikuai,q3000 "$1"
 		return $?
 		;;
