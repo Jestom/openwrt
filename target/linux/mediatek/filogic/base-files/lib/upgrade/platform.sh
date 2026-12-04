@@ -159,6 +159,11 @@ platform_do_upgrade() {
 	local board=$(board_name)
 
 	case "$board" in
+	ikuai,q3000-rescue|\
+	ikuai,q3000-restore)
+		ikuai_q3000_do_upgrade "$1" && nand_do_upgrade_success
+		nand_do_upgrade_failed
+		;;
 	abt,asr3000|\
 	acer,predator-w6x-ubootmod|\
 	asus,rt-ax59u-ubi|\
@@ -423,6 +428,16 @@ platform_check_image() {
 	[ "$#" -gt 1 ] && return 1
 
 	case "$board" in
+	ikuai,q3000-rescue)
+		ikuai_q3000_check_recovery "$board" || return 74
+		nand_do_platform_check ikuai,q3000-112m "$1"
+		return $?
+		;;
+	ikuai,q3000-restore)
+		ikuai_q3000_check_recovery "$board" || return 74
+		nand_do_platform_check ikuai,q3000 "$1"
+		return $?
+		;;
 	abt,asr3000|\
 	acer,predator-w6x-ubootmod|\
 	asus,rt-ax59u-ubi|\
@@ -566,6 +581,11 @@ platform_pre_upgrade() {
 	local board=$(board_name)
 
 	case "$board" in
+	ikuai,q3000-rescue|\
+	ikuai,q3000-restore)
+		ikuai_q3000_prepare_upgrade "$1" || exit 1
+		RAMFS_COPY_BIN="$RAMFS_COPY_BIN cmp head sha256sum"
+		;;
 	asus,rt-ax52|\
 	asus,rt-ax57m|\
 	asus,rt-ax59u|\

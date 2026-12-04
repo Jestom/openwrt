@@ -180,7 +180,7 @@
 		mediatek,nmbm;
 		mediatek,bmt-mtd-overridden-oobsize = <64>;
 
-		partitions {
+		partitions: partitions {
 			compatible = "fixed-partitions";
 			#address-cells = <1>;
 			#size-cells = <1>;
@@ -191,7 +191,7 @@
 				read-only;
 			};
 
-			partition@100000 {
+			uboot_env: partition@100000 {
 				label = "Config";
 				reg = <0x100000 0x80000>;
 				read-only;
