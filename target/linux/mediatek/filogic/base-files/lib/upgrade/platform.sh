@@ -430,9 +430,11 @@ platform_check_image() {
 	case "$board" in
 	ikuai,q3000-rescue)
 		nand_do_platform_check ikuai,q3000-112m "$1"
+		return $?
 		;;
 	ikuai,q3000-restore)
 		nand_do_platform_check ikuai,q3000 "$1"
+		return $?
 		;;
 	abt,asr3000|\
 	acer,predator-w6x-ubootmod|\
