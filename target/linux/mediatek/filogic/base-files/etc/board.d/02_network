@@ -68,6 +68,8 @@ mediatek_setup_interfaces()
 	huasifei,wh3000r-nand|\
 	ikuai,q3000|\
 	ikuai,q3000-112m|\
+	ikuai,q3000-rescue|\
+	ikuai,q3000-restore|\
 	jcg,q30-pro|\
 	keenetic,kn-3711|\
 	keenetic,kn-3811|\

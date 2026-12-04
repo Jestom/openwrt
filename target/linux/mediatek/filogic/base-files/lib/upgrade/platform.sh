@@ -1,5 +1,5 @@
 REQUIRE_IMAGE_METADATA=1
-RAMFS_COPY_BIN='fitblk fit_check_sign'
+RAMFS_COPY_BIN='fitblk fit_check_sign sha256sum'
 
 asus_initial_setup()
 {
@@ -159,6 +159,11 @@ platform_do_upgrade() {
 	local board=$(board_name)
 
 	case "$board" in
+	ikuai,q3000-rescue|\
+	ikuai,q3000-restore)
+		q3000_do_upgrade "$1" && nand_do_upgrade_success
+		nand_do_upgrade_failed
+		;;
 	abt,asr3000|\
 	acer,predator-w6x-ubootmod|\
 	asus,rt-ax59u-ubi|\
@@ -423,6 +428,12 @@ platform_check_image() {
 	[ "$#" -gt 1 ] && return 1
 
 	case "$board" in
+	ikuai,q3000-rescue)
+		nand_do_platform_check ikuai,q3000-112m "$1"
+		;;
+	ikuai,q3000-restore)
+		nand_do_platform_check ikuai,q3000 "$1"
+		;;
 	abt,asr3000|\
 	acer,predator-w6x-ubootmod|\
 	asus,rt-ax59u-ubi|\
@@ -566,6 +577,10 @@ platform_pre_upgrade() {
 	local board=$(board_name)
 
 	case "$board" in
+	ikuai,q3000-rescue|\
+	ikuai,q3000-restore)
+		q3000_prepare_upgrade "$IMAGE" || exit 1
+		;;
 	asus,rt-ax52|\
 	asus,rt-ax57m|\
 	asus,rt-ax59u|\

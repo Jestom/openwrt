@@ -16,17 +16,4 @@
 		/* Keep the stock target detached while running from RAM. */
 		label = "ubi-install";
 	};
-
-	/* Read the volumes staged by U-Boot before rewriting the stock range. */
-	partition-source-stock@580000 {
-		label = "ubi-source-stock";
-		reg = <0x580000 0x4000000>;
-		read-only;
-	};
-
-	partition-source-expanded@580000 {
-		label = "ubi-source-expanded";
-		reg = <0x580000 0x7000000>;
-		read-only;
-	};
 };
