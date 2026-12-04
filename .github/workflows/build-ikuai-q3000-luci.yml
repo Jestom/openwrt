@@ -1,0 +1,151 @@
+name: Build iKuai IK-Q3000 images with LuCI
+
+on:
+  push:
+    branches: [ikuai-q3000-luci-testing]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential clang device-tree-compiler flex gawk gettext \
+            libelf-dev libncurses-dev libssl-dev llvm python3-setuptools rsync \
+            swig time unzip zlib1g-dev zstd
+
+      - name: Install pinned OpenWrt feeds
+        run: |
+          cat > feeds.conf <<'FEEDS'
+          src-git packages https://github.com/openwrt/packages.git^0173baa15f9e3c38170590dd6a6ce15d25da8926
+          src-git luci https://github.com/openwrt/luci.git^a04e0786ce180ac13465015ab6e5a58b416bf4d3
+          FEEDS
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Build both Q3000 profiles with LuCI
+        run: |
+          cat > .config <<'CONFIG'
+          CONFIG_DEVEL=y
+          CONFIG_BPF_TOOLCHAIN_HOST=y
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_MULTI_PROFILE=y
+          CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+          CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000=y
+          CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-112m=y
+          CONFIG_TARGET_ROOTFS_INITRAMFS=y
+          CONFIG_TARGET_ROOTFS_SQUASHFS=y
+          CONFIG_JSON_OVERVIEW_IMAGE_INFO=y
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-ssl=y
+          CONFIG_PACKAGE_luci-app-attendedsysupgrade=y
+          CONFIG_PACKAGE_owut=y
+          CONFIG
+          make defconfig
+          grep -Fx 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000=y' .config
+          grep -Fx 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_ikuai_q3000-112m=y' .config
+          grep -Fx 'CONFIG_TARGET_ROOTFS_INITRAMFS=y' .config
+          grep -Fx 'CONFIG_PACKAGE_luci=y' .config
+          grep -Fx 'CONFIG_PACKAGE_luci-ssl=y' .config
+          grep -Fx 'CONFIG_PACKAGE_luci-app-attendedsysupgrade=y' .config
+          grep -Fx 'CONFIG_PACKAGE_owut=y' .config
+          make -j"$(nproc)" BUILD_LOG=1
+
+      - name: Verify the Q3000 images
+        working-directory: bin/targets/mediatek/filogic
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tarfile
+          import tempfile
+
+          profiles = json.loads(Path("profiles.json").read_text())["profiles"]
+          host_bin = Path(os.environ["GITHUB_WORKSPACE"]) / "staging_dir/host/bin"
+          fwtool = host_bin / "fwtool"
+
+          def compatible(fit):
+              with tempfile.TemporaryDirectory() as directory:
+                  path = Path(directory) / "kernel.itb"
+                  path.write_bytes(fit)
+                  def fdtget(*args):
+                      return subprocess.check_output(["fdtget", *args], text=True).strip()
+                  config = fdtget(path, "/configurations", "default")
+                  node = fdtget(path, f"/configurations/{config}", "fdt")
+                  data = fdtget("-t", "bx", path, f"/images/{node}", "data")
+                  dt = Path(directory) / "board.dtb"
+                  dt.write_bytes(bytes(int(value, 16) for value in data.split()))
+                  return fdtget(dt, "/", "compatible").split()[0]
+
+          layouts = (
+              ("ikuai_q3000", "ikuai,q3000", "ikuai,q3000-restore", 64),
+              ("ikuai_q3000-112m", "ikuai,q3000-112m", "ikuai,q3000-rescue", 112),
+          )
+          for name, production, recovery, expected_size in layouts:
+              profile = profiles[name]
+              assert profile["file_size_limits"]["image"] == expected_size * 1024**2, profile
+              images = {entry["type"]: Path(entry["name"]) for entry in profile["images"]}
+              expected_images = {"kernel", "recovery", "sysupgrade"}
+              if expected_size == 64:
+                  expected_images.add("factory")
+                  assert images["factory"].read_bytes().startswith(b"UBI#")
+              assert set(images) == expected_images, images
+
+              metadata = json.loads(subprocess.check_output([fwtool, "-i", "-", images["sysupgrade"]]))
+              assert set(metadata["supported_devices"]) == {production, recovery}, metadata
+
+              with tarfile.open(images["recovery"]) as install, tarfile.open(images["sysupgrade"]) as upgrade:
+                  path = f"sysupgrade-{name}/"
+                  rescue_fit = install.extractfile(path + "kernel").read()
+                  production_fit = upgrade.extractfile(path + "kernel").read()
+                  assert rescue_fit == images["kernel"].read_bytes()
+                  assert compatible(rescue_fit) == recovery
+                  assert compatible(production_fit) == production
+                  rootfs = upgrade.extractfile(path + "root").read()
+                  assert install.extractfile(path + "root").read() == rootfs
+                  with tempfile.TemporaryDirectory() as directory:
+                      work = Path(directory)
+                      root = work / "root.squashfs"
+                      root.write_bytes(rootfs)
+                      files = ("www/cgi-bin/luci", "usr/sbin/uhttpd", "etc/init.d/uhttpd",
+                               "sbin/rpcd", "usr/bin/owut")
+                      destination = work / "root"
+                      subprocess.run([host_bin / "unsquashfs4", "-no-progress", "-processors", "1",
+                                      "-d", destination, root, *files], check=True)
+                      assert all((destination / file).is_file() for file in files), name
+              assert images["recovery"].stat().st_size < 64 * 1024**2
+              print(name, {kind: path.stat().st_size for kind, path in images.items()})
+          PY
+          sha256sum -c --ignore-missing sha256sums
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-luci-build-logs
+          path: logs/
+
+      - name: Upload Q3000 images
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-luci-images
+          path: |
+            bin/targets/mediatek/filogic/*ikuai_q3000*
+            bin/targets/mediatek/filogic/*.buildinfo
+            bin/targets/mediatek/filogic/*.manifest
+            bin/targets/mediatek/filogic/profiles.json
+            bin/targets/mediatek/filogic/sha256sums
+          if-no-files-found: error
