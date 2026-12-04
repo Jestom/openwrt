@@ -2277,26 +2277,49 @@ define Device/huasifei_wh3000r-nand
 endef
 TARGET_DEVICES += huasifei_wh3000r-nand
 
-define Device/ikuai_q3000
+define Device/ikuai_q3000-common
   DEVICE_VENDOR := iKuai
   DEVICE_MODEL := IK-Q3000
-  DEVICE_DTS := mt7981b-ikuai-q3000
   DEVICE_DTS_DIR := ../dts
   DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware
   UBINIZE_OPTS := -E 5
   BLOCKSIZE := 128k
   PAGESIZE := 2048
   NAND_SIZE := 128m
-  IMAGE_SIZE := 65536k
   KERNEL_IN_UBI := 1
   FILESYSTEMS := squashfs
-  IMAGES += factory.bin
-  IMAGE/factory.bin := append-ubi | check-size $$$$(IMAGE_SIZE)
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata | \
 	check-size $$$$(UBI_NAND_SIZE_LIMIT) - 5m
-  KERNEL_INITRAMFS :=
+  KERNEL_INITRAMFS = kernel-bin | lzma | \
+	fit lzma $$(KDIR)/image-$$(word 2,$$(DEVICE_DTS)).dtb with-initrd
+  KERNEL_INITRAMFS_SUFFIX := -recovery.itb
+ifeq ($(IB),)
+ifneq ($(CONFIG_TARGET_ROOTFS_INITRAMFS),)
+  IMAGES += recovery.bin
+  IMAGE/recovery.bin := append-image-stage initramfs-recovery.itb | \
+	sysupgrade-tar kernel=$$$$@ | check-size 65536k
+endif
+endif
+endef
+
+define Device/ikuai_q3000
+  $(Device/ikuai_q3000-common)
+  DEVICE_DTS := mt7981b-ikuai-q3000 mt7981b-ikuai-q3000-restore
+  IMAGE_SIZE := 65536k
+  SUPPORTED_DEVICES += ikuai,q3000-restore
+  IMAGES += factory.bin
+  IMAGE/factory.bin := append-ubi | check-size $$$$(IMAGE_SIZE)
 endef
 TARGET_DEVICES += ikuai_q3000
+
+define Device/ikuai_q3000-112m
+  $(Device/ikuai_q3000-common)
+  DEVICE_VARIANT := 112M
+  DEVICE_DTS := mt7981b-ikuai-q3000-112m mt7981b-ikuai-q3000-rescue
+  IMAGE_SIZE := 114688k
+  SUPPORTED_DEVICES += ikuai,q3000-rescue
+endef
+TARGET_DEVICES += ikuai_q3000-112m
 
 define Device/imou_hx21
   DEVICE_VENDOR := Imou
