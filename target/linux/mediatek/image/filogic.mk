@@ -2294,7 +2294,14 @@ define Device/ikuai_q3000
   IMAGE/factory.bin := append-ubi | check-size $$$$(IMAGE_SIZE)
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata | \
 	check-size $$$$(UBI_NAND_SIZE_LIMIT) - 5m
-  KERNEL_INITRAMFS :=
+  KERNEL_INITRAMFS_SUFFIX := -recovery.itb
+ifeq ($(IB),)
+ifneq ($(CONFIG_TARGET_ROOTFS_INITRAMFS),)
+  IMAGES += recovery.bin
+  IMAGE/recovery.bin := append-image-stage initramfs-recovery.itb | \
+	sysupgrade-tar kernel=$$$$@ | check-size $$$$(IMAGE_SIZE)
+endif
+endif
 endef
 TARGET_DEVICES += ikuai_q3000
 
