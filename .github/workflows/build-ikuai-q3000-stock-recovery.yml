@@ -2,7 +2,7 @@ name: Build the iKuai IK-Q3000 stock-layout recovery candidate
 
 on:
   push:
-    branches: [ikuai-q3000-pr-build]
+    branches: [ikuai-q3000-build]
 
 permissions:
   contents: read
