@@ -51,11 +51,18 @@ jobs:
           CONFIG_PACKAGE_luci-ssl=y
           CONFIG_PACKAGE_luci-app-attendedsysupgrade=y
           CONFIG_PACKAGE_owut=y
+          # CONFIG_PACKAGE_wpad-basic-mbedtls is not set
+          CONFIG_PACKAGE_wpad-mbedtls=y
+          CONFIG_PACKAGE_luci-app-usteer=y
+          CONFIG_LUCI_LANG_zh_Hans=y
           EOF
           make defconfig
           grep -Fx 'CONFIG_TARGET_mediatek_filogic_DEVICE_ikuai_q3000=y' .config
           grep -Fx 'CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y' .config
-          for package in luci luci-ssl luci-app-attendedsysupgrade owut; do
+          grep -Fx 'CONFIG_LUCI_LANG_zh_Hans=y' .config
+          grep -Fx '# CONFIG_PACKAGE_wpad-basic-mbedtls is not set' .config
+          for package in luci luci-ssl luci-app-attendedsysupgrade owut \
+            wpad-mbedtls usteer luci-app-usteer; do
             grep -Fx "CONFIG_PACKAGE_${package}=y" .config
           done
           make -j"$(nproc)" BUILD_LOG=1
@@ -74,8 +81,21 @@ jobs:
           manifests = sorted(Path(".").glob("*.manifest"))
           assert len(manifests) == 1, manifests
           packages = {line.split(" - ", 1)[0] for line in manifests[0].read_text().splitlines()}
-          assert {"luci", "luci-ssl", "wpad-basic-mbedtls"} <= packages
-          assert packages.isdisjoint({"wpad-mbedtls", "usteer"})
+          required_packages = {
+              "luci",
+              "luci-ssl",
+              "wpad-mbedtls",
+              "usteer",
+              "luci-app-usteer",
+              "luci-i18n-attendedsysupgrade-zh-cn",
+              "luci-i18n-base-zh-cn",
+              "luci-i18n-firewall-zh-cn",
+              "luci-i18n-package-manager-zh-cn",
+              "luci-i18n-usteer-zh-cn",
+          }
+          missing_packages = required_packages - packages
+          assert not missing_packages, sorted(missing_packages)
+          assert "wpad-basic-mbedtls" not in packages
 
           profiles = json.loads(Path("profiles.json").read_text())["profiles"]
           assert set(profiles) == {"ikuai_q3000"}, profiles
