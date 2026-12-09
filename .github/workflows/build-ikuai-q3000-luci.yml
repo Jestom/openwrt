@@ -1,0 +1,148 @@
+name: Build the iKuai IK-Q3000 stock layout with LuCI
+
+on:
+  push:
+    branches: [ikuai-q3000-luci]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 01b2c2c6a028de7c0143aa4db3c0cf12092a9bcb
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential clang device-tree-compiler flex gawk gettext libelf-dev \
+            libncurses-dev libssl-dev llvm python3-setuptools rsync swig \
+            time unzip zlib1g-dev zstd
+
+      - name: Install pinned OpenWrt feeds
+        run: |
+          cat > feeds.conf <<'FEEDS'
+          src-git packages https://github.com/openwrt/packages.git^e33b91d7d0e47d646b9eabe930bfbfd885ba88ec
+          src-git luci https://github.com/openwrt/luci.git^c6f2c57fa2fb3e92418f4b531c874040f431e49a
+          FEEDS
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Build the Q3000 profile with LuCI
+        run: |
+          git log -1 --format='OpenWrt source %H %s'
+          cat > .config <<'EOF'
+          CONFIG_DEVEL=y
+          CONFIG_BPF_TOOLCHAIN_HOST=y
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_mediatek_filogic_DEVICE_ikuai_q3000=y
+          CONFIG_TARGET_ROOTFS_INITRAMFS=y
+          CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y
+          CONFIG_TARGET_ROOTFS_SQUASHFS=y
+          CONFIG_JSON_OVERVIEW_IMAGE_INFO=y
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-ssl=y
+          CONFIG_PACKAGE_luci-app-attendedsysupgrade=y
+          CONFIG_PACKAGE_owut=y
+          EOF
+          make defconfig
+          grep -Fx 'CONFIG_TARGET_mediatek_filogic_DEVICE_ikuai_q3000=y' .config
+          grep -Fx 'CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y' .config
+          for package in luci luci-ssl luci-app-attendedsysupgrade owut; do
+            grep -Fx "CONFIG_PACKAGE_${package}=y" .config
+          done
+          make -j"$(nproc)" BUILD_LOG=1
+
+      - name: Verify the Q3000 images
+        working-directory: bin/targets/mediatek/filogic
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tarfile
+          import tempfile
+
+          manifests = sorted(Path(".").glob("*.manifest"))
+          assert len(manifests) == 1, manifests
+          packages = {line.split(" - ", 1)[0] for line in manifests[0].read_text().splitlines()}
+          assert {"luci", "luci-ssl", "wpad-basic-mbedtls"} <= packages
+          assert packages.isdisjoint({"wpad-mbedtls", "usteer"})
+
+          profiles = json.loads(Path("profiles.json").read_text())["profiles"]
+          assert set(profiles) == {"ikuai_q3000"}, profiles
+          profile = profiles["ikuai_q3000"]
+          images = {entry["type"]: entry["name"] for entry in profile["images"]}
+          assert images.keys() == {"factory", "kernel", "recovery", "sysupgrade"}, images
+          assert len(profile["images"]) == 4
+          limit = profile["file_size_limits"]["image"]
+          assert limit == 64 * 1024 * 1024, limit
+          assert Path(images["factory"]).stat().st_size <= limit
+          with Path(images["factory"]).open("rb") as factory:
+              assert factory.read(4) == b"UBI#"
+          host_bin = Path(os.environ["GITHUB_WORKSPACE"]) / "staging_dir/host/bin"
+          fwtool = host_bin / "fwtool"
+          metadata = json.loads(subprocess.check_output([fwtool, "-i", "-", images["sysupgrade"]]))
+          assert metadata["supported_devices"] == ["ikuai,q3000"], metadata
+          with tarfile.open(images["sysupgrade"]) as upgrade:
+              path = "sysupgrade-ikuai_q3000/"
+              assert upgrade.getmember(path + "CONTROL").size
+              assert upgrade.extractfile(path + "kernel").read(4) == bytes.fromhex("d00dfeed")
+              rootfs = upgrade.extractfile(path + "root").read()
+              assert rootfs[:4] == b"hsqs"
+          fit = Path(images["kernel"])
+          assert fit.name.endswith("-initramfs-recovery.itb")
+          config = subprocess.check_output(["fdtget", "-t", "s", fit, "/configurations", "default"], text=True).strip()
+          ramdisk = subprocess.check_output(["fdtget", "-t", "s", fit, f"/configurations/{config}", "ramdisk"], text=True).strip()
+          assert subprocess.check_output(["fdtget", "-t", "s", fit, f"/images/{ramdisk}", "type"], text=True).strip() == "ramdisk"
+          assert Path(images["recovery"]).stat().st_size <= limit
+          with tarfile.open(images["recovery"]) as recovery:
+              assert recovery.getmember(path + "CONTROL").size
+              assert recovery.extractfile(path + "kernel").read() == fit.read_bytes()
+              assert recovery.extractfile(path + "root").read() == rootfs
+          with tempfile.TemporaryDirectory() as directory:
+              work = Path(directory)
+              squashfs = work / "root.squashfs"
+              squashfs.write_bytes(rootfs)
+              destination = work / "root"
+              files = (
+                  "www/cgi-bin/luci",
+                  "usr/sbin/uhttpd",
+                  "etc/init.d/uhttpd",
+                  "sbin/rpcd",
+                  "usr/bin/owut",
+              )
+              subprocess.run([
+                  host_bin / "unsquashfs4", "-no-progress", "-processors", "1",
+                  "-d", destination, squashfs, *files,
+              ], check=True)
+              assert all((destination / path).is_file() for path in files), files
+          PY
+          sha256sum -c --ignore-missing sha256sums
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-luci-stock-build-logs
+          path: logs/
+
+      - name: Upload Q3000 images and build metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: ikuai-q3000-luci-stock-images
+          path: |
+            bin/targets/mediatek/filogic/*ikuai_q3000*
+            bin/targets/mediatek/filogic/*.buildinfo
+            bin/targets/mediatek/filogic/*.manifest
+            bin/targets/mediatek/filogic/profiles.json
+            bin/targets/mediatek/filogic/sha256sums
+          if-no-files-found: error
