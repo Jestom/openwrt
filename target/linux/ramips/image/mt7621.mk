@@ -123,12 +123,13 @@ define Build/haier-sim_wr1800k-factory
   $(TAR) -C "$@.tmp" \
 	--numeric-owner --owner=0 --group=0 --mode=go-w --sort=name \
 	$(if $(SOURCE_DATE_EPOCH),--mtime="@$(SOURCE_DATE_EPOCH)") \
-	-cf - UploadBrush-bin.img check_MD5.txt | gzip -n -9 > "$@.tmp.tgz"
+	-cf "$@.tmp.tar" UploadBrush-bin.img check_MD5.txt
+  libdeflate-gzip -12 -n -c "$@.tmp.tar" > "$@.tmp.tgz"
   $(STAGING_DIR_HOST)/bin/openssl aes-256-cbc -e \
 	-S 4f70656e57727421 \
 	-in "$@.tmp.tgz" -out "$@" -k QiLunSmartWL
   printf %32s $(DEVICE_MODEL) >> "$@"
-  rm -rf "$@.tmp" "$@.tmp.tgz"
+  rm -rf "$@.tmp" "$@.tmp.tar" "$@.tmp.tgz"
 endef
 
 define Build/iodata-mstc-header
@@ -2926,11 +2927,14 @@ TARGET_DEVICES += telco-electronics_x1
 
 define Device/tenbay_t-mb5eu-v01
   $(Device/dsa-migration)
+  $(Device/uimage-lzma-loader)
   DEVICE_VENDOR := Tenbay
   DEVICE_MODEL := T-MB5EU-V01
+  DEVICE_ALT0_VENDOR := KuWfi
+  DEVICE_ALT0_MODEL := AX1800K
   DEVICE_DTS_CONFIG := config@1
-  DEVICE_PACKAGES += kmod-mt7915-firmware kmod-usb3 -uboot-envtools
-  KERNEL := kernel-bin | lzma | fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb
+  DEVICE_PACKAGES += kmod-mt7915-firmware kmod-usb3
+  KERNEL_INITRAMFS := kernel-bin | lzma | fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb
   IMAGE_SIZE := 15808k
   SUPPORTED_DEVICES += mt7621-dm2-t-mb5eu-v01-nor
 endef
