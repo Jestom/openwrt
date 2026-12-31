@@ -321,6 +321,28 @@ endef
 $(eval $(call KernelPackage,sound-soc-imx-sgtl5000))
 
 
+define KernelPackage/sound-soc-mxs-builtin
+  TITLE:=Freescale i.MX23 built-in audio codec support
+  KCONFIG:= \
+	CONFIG_SND_MXS_SOC \
+	CONFIG_SND_SOC_MXS_BUILTIN
+  FILES:= \
+	$(LINUX_DIR)/sound/soc/codecs/snd-soc-mxs-builtin-codec.ko \
+	$(LINUX_DIR)/sound/soc/mxs/snd-soc-mxs-builtin-dai.ko \
+	$(LINUX_DIR)/sound/soc/mxs/snd-soc-mxs-builtin-audio.ko
+  AUTOLOAD:=$(call AutoLoad,57,snd-soc-mxs-builtin-codec snd-soc-mxs-builtin-dai snd-soc-mxs-builtin-audio)
+  DEPENDS:=@TARGET_mxs +kmod-sound-soc-core
+  $(call AddDepends/sound)
+endef
+
+define KernelPackage/sound-soc-mxs-builtin/description
+ Support for the audio codec (headphone output, line and microphone input)
+ that is built into the Freescale i.MX23.
+endef
+
+$(eval $(call KernelPackage,sound-soc-mxs-builtin))
+
+
 define KernelPackage/sound-soc-wm8960
   TITLE:=SoC WM8960 codec support
   KCONFIG:=CONFIG_SND_SOC_WM8960
@@ -797,3 +819,29 @@ define KernelPackage/sound-soc-es8316
 endef
 
 $(eval $(call KernelPackage,sound-soc-es8316))
+
+
+define KernelPackage/sound-soc-es8328
+  TITLE:=Everest Semi ES8328/ES8388 I2C codec support
+  KCONFIG:=CONFIG_SND_SOC_ES8328_I2C
+  FILES:= \
+	$(LINUX_DIR)/sound/soc/codecs/snd-soc-es8328.ko \
+	$(LINUX_DIR)/sound/soc/codecs/snd-soc-es8328-i2c.ko
+  DEPENDS:=+kmod-sound-soc-core +kmod-regmap-i2c
+  AUTOLOAD:=$(call AutoProbe,snd-soc-es8328-i2c)
+  $(call AddDepends/sound)
+endef
+
+$(eval $(call KernelPackage,sound-soc-es8328))
+
+
+define KernelPackage/sound-soc-simple-amplifier
+  TITLE:=ASoC simple amplifier support
+  KCONFIG:=CONFIG_SND_SOC_SIMPLE_AMPLIFIER
+  FILES:=$(LINUX_DIR)/sound/soc/codecs/snd-soc-simple-amplifier.ko
+  DEPENDS:=+kmod-sound-soc-core
+  AUTOLOAD:=$(call AutoProbe,snd-soc-simple-amplifier)
+  $(call AddDepends/sound)
+endef
+
+$(eval $(call KernelPackage,sound-soc-simple-amplifier))

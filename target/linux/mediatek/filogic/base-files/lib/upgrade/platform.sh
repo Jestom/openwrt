@@ -206,6 +206,7 @@ platform_do_upgrade() {
 	netis,nx32u|\
 	nokia,ea0326gmp|\
 	openwrt,one|\
+	oray,pgy-x1pro|\
 	netcore,n60|\
 	netcore,n60-pro|\
 	qihoo,360t7|\
@@ -253,7 +254,8 @@ platform_do_upgrade() {
 	smartrg,sdg-8733|\
 	smartrg,sdg-8733a|\
 	smartrg,sdg-8734|\
-	smartrg,sdg-9000)
+	smartrg,sdg-9000|\
+	zbtlink,zbt-z8102ax-v2-emmc)
 		CI_KERNPART="kernel"
 		CI_ROOTPART="rootfs"
 		emmc_do_upgrade "$1"
@@ -467,6 +469,7 @@ platform_check_image() {
 	netis,n6-v2|\
 	netis,nx32u|\
 	openwrt,one|\
+	oray,pgy-x1pro|\
 	netcore,n60|\
 	qihoo,360t7|\
 	qihoo,360t7-ubi|\
@@ -556,7 +559,8 @@ platform_copy_config() {
 	smartrg,sdg-8733a|\
 	smartrg,sdg-8734|\
 	smartrg,sdg-9000|\
-	ubnt,unifi-6-plus)
+	ubnt,unifi-6-plus|\
+	zbtlink,zbt-z8102ax-v2-emmc)
 		emmc_copy_config
 		;;
 	esac

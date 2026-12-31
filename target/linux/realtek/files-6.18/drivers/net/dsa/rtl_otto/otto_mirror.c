@@ -16,7 +16,7 @@
 #define RTL931X_MIR_DPM_CTRL			(0xAF30)
 #define RTL931X_MIR_SPM_CTRL			(0xAF10)
 
-int otto_mirror_838x_get_config(struct otto_mirror_config *config, int group, int port)
+static int otto_mirror_838x_get_config(struct otto_mirror_config *config, int group, int port)
 {
 	config->ctrl = RTL838X_MIR_CTRL + group * 4;
 	config->spm = RTL838X_MIR_SPM_CTRL + group * 4;
@@ -32,7 +32,7 @@ int otto_mirror_838x_get_config(struct otto_mirror_config *config, int group, in
 	return 0;
 }
 
-int otto_mirror_839x_get_config(struct otto_mirror_config *config, int group, int port)
+static int otto_mirror_839x_get_config(struct otto_mirror_config *config, int group, int port)
 {
 	config->ctrl = RTL839X_MIR_CTRL + group * 4;
 	config->spm = RTL839X_MIR_SPM_CTRL + group * 8;
@@ -45,7 +45,7 @@ int otto_mirror_839x_get_config(struct otto_mirror_config *config, int group, in
 	return 0;
 }
 
-int otto_mirror_930x_get_config(struct otto_mirror_config *config, int group, int port)
+static int otto_mirror_930x_get_config(struct otto_mirror_config *config, int group, int port)
 {
 	config->ctrl = RTL930X_MIR_CTRL + group * 4;
 	config->spm = RTL930X_MIR_SPM_CTRL + group * 4;
@@ -55,11 +55,6 @@ int otto_mirror_930x_get_config(struct otto_mirror_config *config, int group, in
 	config->val = BIT(0);
 	config->val |= port << 9;
 
-	/* mirror mode: let mirrored packets follow TX settings of
-	 * mirroring port
-	 */
-	config->val |= BIT(5);
-
 	/* direction of traffic to be mirrored when a packet
 	 * hits both SPM and DPM ports: prefer egress
 	 */
@@ -68,7 +63,7 @@ int otto_mirror_930x_get_config(struct otto_mirror_config *config, int group, in
 	return 0;
 }
 
-int otto_mirror_931x_get_config(struct otto_mirror_config *config, int group, int port)
+static int otto_mirror_931x_get_config(struct otto_mirror_config *config, int group, int port)
 {
 	config->ctrl = RTL931X_MIR_CTRL + group * 4;
 	config->spm = RTL931X_MIR_SPM_CTRL + group * 8;
@@ -78,11 +73,6 @@ int otto_mirror_931x_get_config(struct otto_mirror_config *config, int group, in
 	config->val = BIT(0);
 	config->val |= port << 9;
 
-	/* mirror mode: let mirrored packets follow TX settings of
-	 * mirroring port
-	 */
-	config->val |= BIT(5);
-
 	/* direction of traffic to be mirrored when a packet
 	 * hits both SPM and DPM ports: prefer egress
 	 */
@@ -90,6 +80,23 @@ int otto_mirror_931x_get_config(struct otto_mirror_config *config, int group, in
 
 	return 0;
 }
+
+const struct otto_mirror_cfg otto_mirror_838x_cfg = {
+	.get_config = otto_mirror_838x_get_config,
+};
+
+const struct otto_mirror_cfg otto_mirror_839x_cfg = {
+	.get_config = otto_mirror_839x_get_config,
+	.pie_group = true,
+};
+
+const struct otto_mirror_cfg otto_mirror_930x_cfg = {
+	.get_config = otto_mirror_930x_get_config,
+};
+
+const struct otto_mirror_cfg otto_mirror_931x_cfg = {
+	.get_config = otto_mirror_931x_get_config,
+};
 
 /* Caller must hold priv->reg_mutex */
 static int otto_mirror_group_find(struct otto_dsa_priv *priv, int port)
@@ -136,7 +143,7 @@ int otto_mirror_port_add(struct dsa_switch *ds, int port,
 	u32 pm_bit = BIT(port % 32), val;
 	int pm_offset, pm_reg, group, r;
 
-	if (!priv->r->mirror_get_config)
+	if (!priv->mirror->get_config)
 		return -EOPNOTSUPP;
 
 	pm_offset = (priv->r->cpu_port >= 32 && port < 32) ? 4 : 0;
@@ -146,11 +153,16 @@ int otto_mirror_port_add(struct dsa_switch *ds, int port,
 			return -EBUSY;
 		}
 
+		if (ingress && priv->ports[port].storm_bcast) {
+			NL_SET_ERR_MSG_MOD(extack, "the port polices broadcast frames");
+			return -EBUSY;
+		}
+
 		group = otto_mirror_group_find(priv, mirror->to_local_port);
 		if (group < 0)
 			return group;
 
-		r = priv->r->mirror_get_config(&config, group, mirror->to_local_port);
+		r = priv->mirror->get_config(&config, group, mirror->to_local_port);
 		if (r < 0)
 			return r;
 
@@ -180,7 +192,7 @@ void otto_mirror_port_del(struct dsa_switch *ds, int port,
 	int pm_offset, pm_reg, group, r;
 	u32 pm_bit = BIT(port % 32);
 
-	if (!priv->r->mirror_get_config)
+	if (!priv->mirror->get_config)
 		return;
 
 	pm_offset = (priv->r->cpu_port >= 32 && port < 32) ? 4 : 0;
@@ -195,7 +207,7 @@ void otto_mirror_port_del(struct dsa_switch *ds, int port,
 		if (group >= 4)
 			return;
 
-		r = priv->r->mirror_get_config(&config, group, mirror->to_local_port);
+		r = priv->mirror->get_config(&config, group, mirror->to_local_port);
 		if (r < 0)
 			return;
 
@@ -214,7 +226,7 @@ int otto_mirror_group_get(struct otto_dsa_priv *priv, int port)
 	struct otto_mirror_config config;
 	int group, r;
 
-	if (!priv->r->mirror_get_config)
+	if (!priv->mirror->get_config)
 		return -EOPNOTSUPP;
 
 	scoped_guard(mutex, &priv->reg_mutex) {
@@ -222,7 +234,7 @@ int otto_mirror_group_get(struct otto_dsa_priv *priv, int port)
 		if (group < 0)
 			return group;
 
-		r = priv->r->mirror_get_config(&config, group, port);
+		r = priv->mirror->get_config(&config, group, port);
 		if (r < 0)
 			return r;
 
@@ -240,7 +252,7 @@ void otto_mirror_group_put(struct otto_dsa_priv *priv, int group)
 
 	scoped_guard(mutex, &priv->reg_mutex) {
 		priv->mirror_group_flower[group]--;
-		if (!priv->r->mirror_get_config(&config, group, priv->mirror_group_ports[group]))
+		if (!priv->mirror->get_config(&config, group, priv->mirror_group_ports[group]))
 			otto_mirror_group_release(priv, group, &config);
 	}
 }

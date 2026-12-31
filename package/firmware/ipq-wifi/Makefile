@@ -6,9 +6,9 @@ PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/firmware/qca-wireless.git
-PKG_SOURCE_DATE:=2026-11-16
-PKG_SOURCE_VERSION:=c832ed2cfbd42350bc2f683175952d341f737ec0
-PKG_MIRROR_HASH:=46756b986f0182a4b317eca478c3fa3733dc585f6a56c4f99704944436360509
+PKG_SOURCE_DATE:=2026-12-29
+PKG_SOURCE_VERSION:=f59b9a5300f49995a6402d153c20470220210f79
+PKG_MIRROR_HASH:=fa820a0401a6479293ad4cbe530602932f4785ae8a68850040d293f9668af7ad
 PKG_FLAGS:=nonshared
 
 include $(INCLUDE_DIR)/package.mk
@@ -55,8 +55,15 @@ ALLWIFIBOARDS:= \
 	huawei_ap4050dn \
 	ignitenet_ss-w2-ac2600 \
 	iodata_wn-dax3000gr \
+	iodata_wn-dax5400qr \
 	jdcloud_re-cs-02 \
 	jdcloud_re-ss-01 \
+	jiorouter_ax6000-jidu6111 \
+	jiorouter_ax6000-jidu6411 \
+	jiorouter_ax6000-jidu6611 \
+	jiorouter_ax6000-jidu6711 \
+	jiorouter_ax6000-jidu6811 \
+	jiorouter_ax6000-jidu6911 \
 	link_nn6000 \
 	linksys_homewrk \
 	linksys_mr2000 \
@@ -143,7 +150,8 @@ ALLWIFIBOARDS:= \
 	zyxel_nbg7815 \
 	zyxel_nwa110ax \
 	zyxel_nwa210ax \
-	zyxel_scr50axe
+	zyxel_scr50axe \
+	zyxel_wsq50
 
 ALLWIFIPACKAGES:=$(foreach BOARD,$(ALLWIFIBOARDS),ipq-wifi-$(BOARD))
 
@@ -246,7 +254,7 @@ endef
 # 2. Add $(eval $(call generate-ipq-wifi-package,<devicename>,<display name>))
 #
 # Board files should follow this name structure:
-#   board-<devicename>.<qca4019|qca9888|qca9889|qca9984|qca99x0|ipq6018|ipq8074>
+#   board-<devicename>.<qca4019|qca9888|qca9889|qca9984|qca99x0|ipq6018|ipq8074|ipq9574|qcn9074>
 
 $(eval $(call generate-ipq-wifi-package,8devices_kiwi,8devices Kiwi))
 $(eval $(call generate-ipq-wifi-package,8devices_mango,8devices Mango))
@@ -276,8 +284,15 @@ $(eval $(call generate-ipq-wifi-package,glinet_gl-x2000,GL.iNet GL-X2000))
 $(eval $(call generate-ipq-wifi-package,huawei_ap4050dn,Huawei AP4050DN))
 $(eval $(call generate-ipq-wifi-package,ignitenet_ss-w2-ac2600,Ignitenet SS-W2-AC2600))
 $(eval $(call generate-ipq-wifi-package,iodata_wn-dax3000gr,I-O DATA WN-DAX3000GR))
+$(eval $(call generate-ipq-wifi-package,iodata_wn-dax5400qr,I-O DATA WN-DAX5400QR))
 $(eval $(call generate-ipq-wifi-package,jdcloud_re-cs-02,JDCloud RE-CS-02))
 $(eval $(call generate-ipq-wifi-package,jdcloud_re-ss-01,JDCloud RE-SS-01))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6111,JioRouter AX6000 JIDU6111))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6411,JioRouter AX6000 JIDU6411))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6611,JioRouter AX6000 JIDU6611))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6711,JioRouter AX6000 JIDU6711))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6811,JioRouter AX6000 JIDU6811))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6911,JioRouter AX6000 JIDU6911))
 $(eval $(call generate-ipq-wifi-package,link_nn6000,Link NN6000))
 $(eval $(call generate-ipq-wifi-package,linksys_homewrk,Linksys HomeWRK))
 $(eval $(call generate-ipq-wifi-package,linksys_mr2000,Linksys MR2000))
@@ -365,5 +380,6 @@ $(eval $(call generate-ipq-wifi-package,zyxel_nbg7815,Zyxel NBG7815))
 $(eval $(call generate-ipq-wifi-package,zyxel_nwa110ax,Zyxel NWA110AX))
 $(eval $(call generate-ipq-wifi-package,zyxel_nwa210ax,Zyxel NWA210AX))
 $(eval $(call generate-ipq-wifi-package,zyxel_scr50axe,Zyxel SCR50AXE))
+$(eval $(call generate-ipq-wifi-package,zyxel_wsq50,Zyxel WSQ50))
 
 $(foreach PACKAGE,$(ALLWIFIPACKAGES),$(eval $(call BuildPackage,$(PACKAGE))))

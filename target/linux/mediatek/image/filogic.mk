@@ -140,7 +140,7 @@ define Build/cetron-header
 		printf "$(magic)" | dd bs=4 count=1 conv=sync iflag=fullblock 2>/dev/null; \
 		cat $@; \
 	) > $@.tmp
-	fw_crc=$$(gzip -c $@.tmp | tail -c 8 | od -An -N4 -tx4 --endian little | tr -d ' \n'); \
+	fw_crc=$$(gzip -c $@.tmp | tail -c 8 | od -An -tx4 --endian little | tr -d ' \n' | cut -c1-8); \
 	printf "$$(echo $$fw_crc | sed 's/../\\x&/g')" | cat - $@.tmp > $@
 	rm $@.tmp
 endef
@@ -3553,6 +3553,43 @@ define Device/openwrt_one
 endef
 TARGET_DEVICES += openwrt_one
 
+define Device/oray_pgy-x1pro
+  DEVICE_VENDOR := Oray
+  DEVICE_MODEL := PGY-X1Pro
+  DEVICE_ALT0_VENDOR := OrayBox
+  DEVICE_ALT0_MODEL := X1 Pro
+  DEVICE_ALT1_VENDOR := Beirui
+  DEVICE_ALT1_MODEL := PGY-X1Pro
+  DEVICE_ALT2_VENDOR := Dandelion
+  DEVICE_ALT2_MODEL := X1 Pro
+  DEVICE_ALT3_VENDOR := Pomegranate
+  DEVICE_ALT3_MODEL := X1 Pro
+  DEVICE_ALT4_VENDOR := AweSeed
+  DEVICE_ALT4_MODEL := X1 Pro
+  DEVICE_DTS := mt7981b-oray-pgy-x1pro
+  DEVICE_DTS_DIR := ../dts
+  UBINIZE_OPTS := -E 5
+  BLOCKSIZE := 128k
+  PAGESIZE := 2048
+  KERNEL_IN_UBI := 1
+  UBOOTENV_IN_UBI := 1
+  IMAGES := sysupgrade.itb
+  KERNEL_INITRAMFS_SUFFIX := -recovery.itb
+  KERNEL := kernel-bin | libdeflate-gzip
+  KERNEL_INITRAMFS := kernel-bin | lzma | \
+	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | \
+	pad-to 64k
+  IMAGE/sysupgrade.itb := append-kernel | \
+	fit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb external-static-with-rootfs | \
+	append-metadata
+  DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware \
+	mt7981-wo-firmware kmod-regulator-userspace-consumer kmod-usb3
+  ARTIFACTS := bl31-uboot.fip preloader.bin
+  ARTIFACT/bl31-uboot.fip := mt7981-bl31-uboot oray_pgy-x1pro
+  ARTIFACT/preloader.bin := mt7981-bl2 spim-nand-ddr3-1866
+endef
+TARGET_DEVICES += oray_pgy-x1pro
+
 define Device/qihoo_360t7-common
   DEVICE_VENDOR := Qihoo
   DEVICE_DTS_DIR := ../dts
@@ -4430,6 +4467,21 @@ define Device/zbtlink_zbt-z8102ax-v2
   DEVICE_COMPAT_MESSAGE := Partition layout has been changed to fit the bootloader
 endef
 TARGET_DEVICES += zbtlink_zbt-z8102ax-v2
+
+define Device/zbtlink_zbt-z8102ax-v2-emmc
+  DEVICE_VENDOR := Zbtlink
+  DEVICE_MODEL := ZBT-Z8102AX-V2
+  DEVICE_VARIANT := eMMC
+  DEVICE_DTS := mt7981b-zbtlink-zbt-z8102ax-v2-emmc
+  DEVICE_DTS_DIR := ../dts
+  DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware \
+	kmod-usb3 kmod-usb-net-qmi-wwan kmod-usb-serial-option \
+	kmod-usb-net-cdc-ether f2fsck mkf2fs
+  KERNEL_INITRAMFS := kernel-bin | lzma | \
+	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
+  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+endef
+TARGET_DEVICES += zbtlink_zbt-z8102ax-v2-emmc
 
 define Device/zbtlink_zbt-z8103ax
   DEVICE_VENDOR := Zbtlink
